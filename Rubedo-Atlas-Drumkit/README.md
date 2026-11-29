@@ -1,3 +1,16 @@
+# Rubedo Atlas Drumkit — current checkpoints
+
+**Latest published CLAP candidate:** CP13R3 `0.9.11-cp13r3` (2026-11-29), Windows x64. Corrects the kit/pad dropdown miswiring, stale baked preset labels, and full-window MIDI repaint flashing. Windows LoadLibrary and Linux CLAP regression CI passed; **real Bitwig in-host GUI behavior remains unverified**.
+
+- [CP13R3 source, fixes, hashes and QA](checkpoints/CP13R3_Preset_Flicker/README.md)
+- [Full CP13R3 CLAP — Google Drive 13 volumes](https://drive.google.com/drive/folders/1Td8Ada2zIHWE_jgGEnUaonQgqILKK2Kj)
+- [CP13R3 Windows + Linux CI](https://github.com/uill12/Plugins-VST-s/actions/runs/46297256763)
+- [CP13R2 rollback](https://drive.google.com/drive/folders/1UXMzU4HQmORz1zN7qogSVw9he4Rz7kOO)
+
+The historic directory-level documentation follows without replacing older builds.
+
+---
+
 # Rubedo Atlas Drumkit — CP10 MIDI MapSync
 
 Windows x64 CLAP developer checkpoint (CP10 `0.9.5-cp10`, 2026-11-15); VST3 source remains at its earlier experimental baseline.
