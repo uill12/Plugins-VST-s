@@ -1,0 +1,97 @@
+{
+  "project": "Rubedo Atlas Drumkit",
+  "checkpoint": "CP13R3_Preset_Flicker",
+  "version": "0.9.11-cp13r3",
+  "platform": "Windows x64 CLAP",
+  "status": "CI Windows-core LoadLibrary verified if using CI core; full Bitwig in-host QA not performed",
+  "core": {
+    "bytes": 240640,
+    "sha256": "b8fb19885316427668e34e01dfeee54f51460fb2e07eec3752dc01dada263c2e"
+  },
+  "full_clap": {
+    "bytes": 378531612,
+    "sha256": "c28acd2600862f4fa94c941a1dbeb4cbc603061f90f1430a017cde94fe7b1009"
+  },
+  "skin": {
+    "bytes": 4576824,
+    "sha256": "b6d7749f24b4ff70f5615a9c15b26b9889cc2bf582a464a76f4ff7dfcdc2c303"
+  },
+  "bank": {
+    "bytes": 373714116,
+    "sha256": "968aa26a3fe0b7abf89e68ff6354977c2e24d30b270e0036219e2906dc856454",
+    "unchanged": true
+  },
+  "visual": "GDI double buffer; partial invalidation for MIDI pads/meter; popup instrument menu separate from kit selector; dynamic kit description and all pad labels",
+  "midi": "unchanged frame-exact timing; 24 distinct actual kits, 24 instrument pads; CLAP state v3 preserved",
+  "archive": {
+    "bytes": 378532905,
+    "sha256": "842d46a8604088fe092fbe7031276d36801cc57a3ab15c281e0b56df91b1885b",
+    "parts": [
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.001",
+        "size": 29360128,
+        "sha256": "b7bc85b9c9768d19f1b957e2c7df623e548d6d38ef6b38c32d226274998a9446"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.002",
+        "size": 29360128,
+        "sha256": "97cdc4b2a79e81c99064cab435332c5a50fcacd7e082edad1da62563cfd011f6"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.003",
+        "size": 29360128,
+        "sha256": "879650556e341017fd11ea5eba8877756eef061bd3bcae76f5ff41bc175904f2"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.004",
+        "size": 29360128,
+        "sha256": "5b7cc9de5b76490a8a0d6811dcd04c7ee91da7dfef1a091f811e714489056f5e"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.005",
+        "size": 29360128,
+        "sha256": "0a76e3b78bb3d6370826da90eb6805323938edbda9d9f0caf4e7aabf0d5a344a"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.006",
+        "size": 29360128,
+        "sha256": "40a67ccd44b40c919b8416b061f40c8817e3c3aa8a61fe202f5da0be0e98c996"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.007",
+        "size": 29360128,
+        "sha256": "bdceb08dac599dc614685f26559c442776be5fa55a9387e326965c00ba4bae4a"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.008",
+        "size": 29360128,
+        "sha256": "58f74b3abbe8ac57fd2dfe04b6bef6d648f88a7c17a92e2df8a30b49a285c76d"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.009",
+        "size": 29360128,
+        "sha256": "bf97311040e11a747f448ebad89edcbc7da99cf6ae47bc4cc4006fc5b81e3422"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.010",
+        "size": 29360128,
+        "sha256": "8e834c3dbeab4cc4fd5f1ea412f8b7abf487483da2a84001fe0ae5117c72cfea"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.011",
+        "size": 29360128,
+        "sha256": "d67a254903a3f89d059f854c3b69ba9f9f76f8fd8ab57c755aa5e418f0e5f6ce"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.012",
+        "size": 29360128,
+        "sha256": "249af3ea1c53eaf7bbde926e94daf8101eb5b8f4e44865ada1adbe6b95bdac02"
+      },
+      {
+        "name": "Rubedo_CP13R3_CLAP_PresetFix_NoFlicker_Windows_x64.7z.013",
+        "size": 26211369,
+        "sha256": "39deb41681dc406f2ac6565e5f6e3691b9ff347e8b97df59d15981aab575f36a"
+      }
+    ]
+  }
+}
