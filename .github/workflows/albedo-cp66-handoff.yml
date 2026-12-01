@@ -1,0 +1,158 @@
+name: Albedo CP66 Complete Handoff (Source + Windows binaries + docs)
+
+on:
+  push:
+    branches:
+      - albedo/cp66-wolfram-preset-arp
+    paths:
+      - 'HANDOFF/**'
+      - '.github/workflows/albedo-cp66-handoff.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout handoff documentation and full source history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Archive the exact compiled CP66 source revision (not later docs commits)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHA=ec9141397bb64282e65fee1cb575cbfd10e38f38
+          git cat-file -e "$SHA^{commit}"
+          STAGE=handoff-stage
+          mkdir -p "$STAGE/SOURCE/REPOSITORY_AT_COMPILED_SHA" "$STAGE/EXTERNAL/QA"
+          git archive --format=tar "$SHA" | tar -xf - -C "$STAGE/SOURCE/REPOSITORY_AT_COMPILED_SHA"
+          cp -R HANDOFF "$STAGE/HANDOFF"
+          cp HANDOFF/00_START_HERE.md "$STAGE/START_HERE.md"
+          printf '%s\n' "$SHA" > "$STAGE/SOURCE_COMMIT.txt"
+          test -s "$STAGE/SOURCE/REPOSITORY_AT_COMPILED_SHA/build-sources/Albedo_CP13_CI_Source_NoBank.zip"
+          test -s "$STAGE/SOURCE/REPOSITORY_AT_COMPILED_SHA/patches/cp66/quality_candidates.py"
+          echo "Pinned exact Windows source and all reconstruction scripts"
+
+      - name: Include original verified CP51 192-program selection
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP51_MorphTree_192_Generation_QA
+          repository: uill12/Plugins-VST-s
+          run-id: 44835756139
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/CP51_VERIFIED_INPUT
+
+      - name: Include final generated CP66 preset vectors and QA
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP66_Experimental_192_Preset_Parameters
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/CP66_FINAL_PRESETS
+
+      - name: Include CP66 reconstructed native DSP source
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP66_Experimental_Reconstructed_DSP_Source
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/CP66_RECONSTRUCTED_DSP
+
+      - name: Include successful Windows CP66 experimental CLAP and VST3 package
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP66_Experimental_Windows_x64_CLAP_VST3
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/CP66_WINDOWS_BINARIES
+
+      - name: Include independent CP66 192-program generation QA
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP66_Wolfram_192_Generation_Only
+          repository: uill12/Plugins-VST-s
+          run-id: 46156106142
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/CP66_GENERATION_QA
+
+      - name: Include 192-program HiFi/MIDI native test report
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP61_HiFi_192_Programs_QA
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/QA/CP61_HIFI
+
+      - name: Include 20 Windows buffer and sample-rate QA cases
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP58_ASIO_64_1024_4Rates_QA
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/QA/CP58_ASIO
+
+      - name: Include CP59/CP60 source material and effects evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP60_FDN_ConceptTree_Resource_Preset_QA
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/QA/CP60_FX_SOURCES
+
+      - name: Include historical CP49/CP51 output pair comparison
+        uses: actions/download-artifact@v4
+        with:
+          name: Albedo_CP51_192_Output_Pairs
+          repository: uill12/Plugins-VST-s
+          run-id: 46156443507
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: handoff-stage/EXTERNAL/QA/CP49_OUTPUT_PAIRS
+
+      - name: Generate complete parameter reference from verified canonical GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 HANDOFF/tools/build_parameter_reference.py \
+            --html handoff-stage/SOURCE/REPOSITORY_AT_COMPILED_SHA/ui/Albedo_CP30_CP22_Landscape_3x2.html \
+            --out handoff-stage
+          test -s handoff-stage/PARAMETER_REFERENCE.csv
+          test -s handoff-stage/PARAMETER_REFERENCE.md
+
+      - name: Audit full source, 192 final presets, CLAP/VST3 checksums and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 HANDOFF/tools/package_handoff.py handoff-stage
+          test -s handoff-stage/MANIFEST.json
+          test -s handoff-stage/SHA256SUMS.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=Path('handoff-stage')
+          j=json.loads((r/'MANIFEST.json').read_text(encoding='utf-8'))
+          assert j['exact_compiled_source_sha']=='ec9141397bb64282e65fee1cb575cbfd10e38f38'
+          assert j['final_preset_verification']['programs']==192
+          assert j['binary_verification']['verified_native_sha256_entries']==2
+          print('Albedo CP66 COMPLETE HANDOFF MANIFEST VERIFIED',j['packaged_file_count'])
+          PY
+
+      - name: Publish complete handoff ZIP (GitHub Actions packs the directory)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Albedo_CP66_COMPLETE_HANDOFF_Source_Docs_QA_CLAP_VST3
+          path: handoff-stage/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 6
