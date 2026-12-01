@@ -1,0 +1,131 @@
+{
+  "schema": "albedo-handoff-lock/v1",
+  "handoff_date_utc": "2026-12-01",
+  "project": "Albedo Quintessential Synth",
+  "variant": "juce-webview2-html",
+  "checkpoint": "CP66 Experimental",
+  "version": "1.0.66",
+  "platform": "Windows x64",
+  "formats": [
+    "CLAP",
+    "VST3"
+  ],
+  "repository": "uill12/Plugins-VST-s",
+  "source_branch": "albedo/cp66-wolfram-preset-arp",
+  "exact_compiled_source_sha": "ec9141397bb64282e65fee1cb575cbfd10e38f38",
+  "exact_compiled_source_url": "https://github.com/uill12/Plugins-VST-s/tree/ec9141397bb64282e65fee1cb575cbfd10e38f38",
+  "successful_windows_ci": {
+    "run_id": 46156443507,
+    "conclusion": "success",
+    "successful_job_steps": 75,
+    "updated_at_utc": "2026-11-28T15:03:17Z",
+    "url": "https://github.com/uill12/Plugins-VST-s/actions/runs/46156443507"
+  },
+  "generation_qa_ci": {
+    "run_id": 46156106142,
+    "conclusion": "success",
+    "url": "https://github.com/uill12/Plugins-VST-s/actions/runs/46156106142"
+  },
+  "artifacts": {
+    "native_plugins": {
+      "id": 15268207587,
+      "name": "Albedo_CP66_Experimental_Windows_x64_CLAP_VST3",
+      "run_id": 46156443507,
+      "size_bytes": 97971251
+    },
+    "final_cp66_presets": {
+      "id": 15267089666,
+      "name": "Albedo_CP66_Experimental_192_Preset_Parameters",
+      "run_id": 46156443507,
+      "size_bytes": 311230
+    },
+    "reconstructed_dsp": {
+      "id": 15267039880,
+      "name": "Albedo_CP66_Experimental_Reconstructed_DSP_Source",
+      "run_id": 46156443507,
+      "size_bytes": 33251
+    },
+    "cp66_generation_qa": {
+      "id": 15267508642,
+      "name": "Albedo_CP66_Wolfram_192_Generation_Only",
+      "run_id": 46156106142,
+      "size_bytes": 280742
+    },
+    "cp51_selected_input": {
+      "id": 14679596543,
+      "name": "Albedo_CP51_MorphTree_192_Generation_QA",
+      "run_id": 44835756139,
+      "size_bytes": 142060
+    },
+    "asio_qa": {
+      "id": 15268262209,
+      "name": "Albedo_CP58_ASIO_64_1024_4Rates_QA",
+      "run_id": 46156443507,
+      "size_bytes": 473
+    },
+    "hifi_qa": {
+      "id": 15268187400,
+      "name": "Albedo_CP61_HiFi_192_Programs_QA",
+      "run_id": 46156443507,
+      "size_bytes": 301
+    },
+    "cp60_provenance": {
+      "id": 15267954140,
+      "name": "Albedo_CP60_FDN_ConceptTree_Resource_Preset_QA",
+      "run_id": 46156443507,
+      "size_bytes": 9222
+    },
+    "cp49_pair_comparison": {
+      "id": 15267834358,
+      "name": "Albedo_CP51_192_Output_Pairs",
+      "run_id": 46156443507,
+      "size_bytes": 86781,
+      "scope_caution": "historical CP49/51 shape audition; not a complete independent CP66 timbre evaluation"
+    },
+    "target_matcher": {
+      "id": 15267949316,
+      "name": "Albedo_CP50_Target_Matcher_Windows_x64",
+      "run_id": 46156443507,
+      "size_bytes": 100990404,
+      "optional": true
+    }
+  },
+  "stable_rollback": {
+    "checkpoint": "CP64R1",
+    "commit": "b614eea22173e0db984e0a37e030240b487daed3",
+    "user_confirmed": true,
+    "protected": true
+  },
+  "predecessors": [
+    {
+      "checkpoint": "CP65R1",
+      "user_confirmed": false
+    }
+  ],
+  "dependency_locks": {
+    "juce": "8.0.17-security",
+    "webview2_nuget": "1.0.4258.31",
+    "wavedit_commit": "1a8d80f7a062f36eca212f92f24f2ca6329b88ff",
+    "clap_juce_extensions": "pinned commit not recorded in prior CI; clone recursive and record exact revision",
+    "msvc": "VS 2022 x64",
+    "cmake_minimum": "3.24",
+    "python": "3.12"
+  },
+  "outcomes": {
+    "compiled_windows_clap_vst3": true,
+    "source_generation_qa_pass": true,
+    "verified_host_test": false,
+    "full_192_timbre_audition": false,
+    "replacement_for_stable": false
+  },
+  "source_population": {
+    "programs": 192,
+    "candidates": 1536,
+    "root_classes": 8,
+    "selected_waveedit_tables": 24,
+    "original_pcm_materials": 32,
+    "normalizer_changes": 181,
+    "normalizer_affected_presets": 169
+  },
+  "physical_bundle_note": "GitHub workflow attempts to include all linked artifacts; check MANIFEST.json to know actual inclusion before claiming a file is present."
+}
