@@ -31,7 +31,7 @@ def main():
  meta.write_text(sm,encoding='utf-8')
  cmake=root/'Albedo-JUCE-Native/CMakeLists.txt'
  old=cmake.read_text(encoding='utf-8')
- assert 'VERSION 1.0.69' in old and 'AlbedoCP69DelayBounce' not in old
+ assert 'VERSION 1.0.69' in old and 'AlbedoCP69DelayBounce' not in old and 'AlbedoCP69IdleReentry' not in old
  new=old+'''
 # CP69: real stereo-delay and underdamped-pluck regression across host rates.
 if(BUILD_TESTING AND WIN32)
@@ -41,8 +41,16 @@ if(BUILD_TESTING AND WIN32)
   target_compile_features(AlbedoCP69DelayBounce PRIVATE cxx_std_20)
   target_include_directories(AlbedoCP69DelayBounce PRIVATE "${ALBEDO_DSP_ROOT}/include")
   add_test(NAME cp69_real_stereo_delay_and_pluck_bounce COMMAND AlbedoCP69DelayBounce)
+
+  # CP69R1: DAW idle-to-first-note and 12-voice ownership across low ASIO blocks.
+  add_executable(AlbedoCP69IdleReentry
+    ../patches/cp69/tests/test_cp69_idle_reentry.cpp
+    "${ALBEDO_DSP_ROOT}/src/vitriol_dsp.cpp")
+  target_compile_features(AlbedoCP69IdleReentry PRIVATE cxx_std_20)
+  target_include_directories(AlbedoCP69IdleReentry PRIVATE "${ALBEDO_DSP_ROOT}/include")
+  add_test(NAME cp69_idle_reentry_and_polyphonic_note_ownership COMMAND AlbedoCP69IdleReentry)
 endif()
 '''
  cmake.write_text(new,encoding='utf-8')
- print('CP69 historical test contracts updated; new CTest registered (not skipped)')
+ print('CP69 historical test contracts updated; delay/bounce and idle reentry CTests registered')
 if __name__=='__main__':main()
