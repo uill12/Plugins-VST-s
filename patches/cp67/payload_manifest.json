@@ -1,0 +1,114 @@
+{
+  "schema": "cp67-payloads-v1",
+  "origin": "user CP67_GENERATED.zip, original files, repackaged losslessly in zlib+base85",
+  "files": [
+    {
+      "path": "Albedo-JUCE-Native/Metadata/material_factory_bank.json",
+      "archive": "Albedo-JUCE-Native__Metadata__material_factory_bank.json.b85",
+      "sha256": "19b5e7939b8398b99cccdf247d69cb4f0f9f0894eb3def56160619cd140b6863",
+      "bytes": 353797
+    },
+    {
+      "path": "Albedo-JUCE-Native/Metadata/morph_expansion_bank.json",
+      "archive": "Albedo-JUCE-Native__Metadata__morph_expansion_bank.json.b85",
+      "sha256": "2e2e6a9af10dbe741a9c3dfa1df275a413ed00ab5fe092fbae51decad389cc31",
+      "bytes": 352338
+    },
+    {
+      "path": "Albedo-JUCE-Native/Metadata/recursive_forms_bank.json",
+      "archive": "Albedo-JUCE-Native__Metadata__recursive_forms_bank.json.b85",
+      "sha256": "e23a1105aa4be5513eab5c37b6cb91b87f1301d3f66a75d7955bdf07d1b96132",
+      "bytes": 350526
+    },
+    {
+      "path": "Albedo-JUCE-Native/Source/AlbedoCreativeBank.hpp",
+      "archive": "Albedo-JUCE-Native__Source__AlbedoCreativeBank.hpp.b85",
+      "sha256": "6726efc099fcf18b6d80979186fc8c966ee769e35fb77acaf087eaabfdfbd97c",
+      "bytes": 262393
+    },
+    {
+      "path": "Albedo-JUCE-Native/Source/AlbedoMaterialBank.hpp",
+      "archive": "Albedo-JUCE-Native__Source__AlbedoMaterialBank.hpp.b85",
+      "sha256": "e9e426562fc4112aaa015d1865e650c46bf83305dff824fb0e16c65f5eab84bd",
+      "bytes": 263252
+    },
+    {
+      "path": "Albedo-JUCE-Native/Source/AlbedoMorphBank.hpp",
+      "archive": "Albedo-JUCE-Native__Source__AlbedoMorphBank.hpp.b85",
+      "sha256": "4f655b81b57201072e70965a01c75cbcd644a54ab342b73a1279c8955d69892c",
+      "bytes": 263216
+    },
+    {
+      "path": "auditions/auditions.json",
+      "archive": "auditions__auditions.json.b85",
+      "sha256": "002135fff91edaab63bea87a4be94ea1c29dee75a8f2da0f979e7bd9dee35f5a",
+      "bytes": 69884
+    },
+    {
+      "path": "auditions/index.html",
+      "archive": "auditions__index.html.b85",
+      "sha256": "2ed1c9a438e639372023d07cde6584aa8aa0ccb950d73a1ec47d7dd300d24dd0",
+      "bytes": 7438
+    },
+    {
+      "path": "dsp/include/AlbedoCellArp.inc",
+      "archive": "dsp__include__AlbedoCellArp.inc.b85",
+      "sha256": "b3635f8d5c18ce69dec08b82ac60bd2309373d9eb350154b559d8b43d8732821",
+      "bytes": 11381
+    },
+    {
+      "path": "dsp/include/vitriol_dsp.hpp",
+      "archive": "dsp__include__vitriol_dsp.hpp.b85",
+      "sha256": "5a32f0b3766c724a77680b0cec91412bb178ff9cb0dd2a5312b6efd2b6b37d61",
+      "bytes": 11028
+    },
+    {
+      "path": "dsp/include/vitriol_params.hpp",
+      "archive": "dsp__include__vitriol_params.hpp.b85",
+      "sha256": "f21f1ce058e4a8e436f1e20e345facf89203721af778fb297dba029d1ff3c54e",
+      "bytes": 9099
+    },
+    {
+      "path": "dsp/parameters_cp67.json",
+      "archive": "dsp__parameters_cp67.json.b85",
+      "sha256": "c5a7f738e915c90d337a48e37dafa915ce28db42afc7812b970c25bbd4542e75",
+      "bytes": 29308
+    },
+    {
+      "path": "dsp/src/vitriol_dsp.cpp",
+      "archive": "dsp__src__vitriol_dsp.cpp.b85",
+      "sha256": "e5a05a1551757a2199a66686676759c94f6d44633c777af618932e0b9909dc06",
+      "bytes": 64678
+    },
+    {
+      "path": "materia_concept_tree_cp67.json",
+      "archive": "materia_concept_tree_cp67.json.b85",
+      "sha256": "07c85a1252e0807d4d85c5cc21d068a62a0ac4e4b388426dcb1bff1b1272b0ec",
+      "bytes": 19950
+    },
+    {
+      "path": "qa/CP67_Rendered_Measurements.json",
+      "archive": "qa__CP67_Rendered_Measurements.json.b85",
+      "sha256": "0a0cf88a445ad0ed5f54b8948b849c9d819def9096dc819862b79ca71b2ded4b",
+      "bytes": 546092
+    },
+    {
+      "path": "qa/CP67_Selection_Report.json",
+      "archive": "qa__CP67_Selection_Report.json.b85",
+      "sha256": "f3ae992eee6e1876355d164f38f77f51234804e9d6e5956c69d3b9e81b9aad1b",
+      "bytes": 437304
+    },
+    {
+      "path": "qa/CP67_vs_CP66_Rendered_QA.json",
+      "archive": "qa__CP67_vs_CP66_Rendered_QA.json.b85",
+      "sha256": "6340ee1f7642c9e6b51846c24dcdbb15798286461ff1d6ddd5bf29f27ab0f73e",
+      "bytes": 4066
+    },
+    {
+      "path": "waveedit_build_report_cp67.json",
+      "archive": "waveedit_build_report_cp67.json.b85",
+      "sha256": "092f07c4ac17887735ee35d304f64186845d9122be22703f5c40870aaff0579d",
+      "bytes": 6338
+    }
+  ]
+}
