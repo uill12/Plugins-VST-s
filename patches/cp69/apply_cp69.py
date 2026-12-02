@@ -44,9 +44,19 @@ def patch_native(root):
     b=rep(b,'uint64_t age=0;double freq=', 'uint64_t age=0;double bounceTime=0,bounceDecay=1;double freq=','voice timing')
     b=rep(b,'double fxSatMix_=0,fxChorusMix_=0,fxRevMix_=0,fxDiffMix_=0,fxSmoothAlpha_=1,chorusPhase_=0,chorusInc_=0;',
           'double fxSatMix_=0,fxDelayMix_=0,fxRevMix_=0,fxDiffMix_=0,fxSmoothAlpha_=1,bounceDecayCoef_=1;\n double delayLagOld_=0,delayLagTarget_=0,delayCrossfade_=1;', 'delay mix state')
+    b=rep(b,'struct Delay {std::vector<double> buf;size_t pos=0;void sizeTo(size_t n);double read(double lag)const;double tick(double input);void clear();};',
+          'struct Delay {std::vector<double> buf;size_t pos=0,valid=0;void sizeTo(size_t n);double read(double lag)const;double tick(double input);void clear();};', 'constant-time delay invalidation metadata')
     b=rep(b,'struct ChannelFX { Delay chorus;Allpass diffuse[4],inputDiffuse[2];double satPrevS=0,satPrevF=0; };',
           'struct ChannelFX { Delay stereoDelay;Allpass diffuse[4],inputDiffuse[2];double delayLP=0,satPrevS=0,satPrevF=0; };', 'channel effect buffer')
     a=rep(a,'f.chorus.sizeTo(size_t(fs_*.075)+8);','f.stereoDelay.sizeTo(size_t(std::ceil(fs_*6.10))+16);f.delayLP=0.;','preallocated delay')
+    a=rep(a,'void Synth::Delay::sizeTo(size_t n){buf.assign(std::max(size_t(16),n),0.0);pos=0;}',
+          'void Synth::Delay::sizeTo(size_t n){buf.assign(std::max(size_t(16),n),0.0);pos=valid=0;}', 'initialize delay valid count')
+    a=rep(a,'void Synth::Delay::clear(){std::fill(buf.begin(),buf.end(),0.0);pos=0;}',
+          'void Synth::Delay::clear(){pos=valid=0;} // CP69 RT-safe logical zero; stale samples are never read', 'RT-safe logical delay reset')
+    a=rep(a,'double Synth::Delay::read(double lag)const{\n if(buf.empty())return 0;',
+          'double Synth::Delay::read(double lag)const{\n if(buf.empty()||lag+2.>=double(valid))return 0.;', 'bounded valid delay reads')
+    a=rep(a,'double Synth::Delay::tick(double x){if(buf.empty())return 0;buf[pos]=x;pos=(pos+1)%buf.size();return x;}',
+          'double Synth::Delay::tick(double x){if(buf.empty())return 0;buf[pos]=x;pos=(pos+1)%buf.size();if(valid<buf.size())++valid;return x;}', 'advance delay overwrite frontier')
     a=rep(a,'clearFxState();fxSatMix_=fxChorusMix_=fxRevMix_=fxDiffMix_=0;chorusPhase_=0;',
           'clearFxState();fxSatMix_=fxDelayMix_=fxRevMix_=fxDiffMix_=0;delayLagOld_=delayLagTarget_=0;delayCrossfade_=1.;','reset effect')
     a=rep(a,'for(auto& f:fx_){f.chorus.clear();for(auto& a:f.diffuse)a.clear();for(auto& a:f.inputDiffuse)a.clear();f.satPrevS=0;f.satPrevF=0;}',
