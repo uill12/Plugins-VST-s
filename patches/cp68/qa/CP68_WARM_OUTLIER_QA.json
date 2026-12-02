@@ -1,0 +1,184 @@
+{
+  "checkpoint": "CP68 soft timbre outlier second pass",
+  "tested_outlier_slots": [
+    5,
+    15,
+    20,
+    23,
+    37,
+    45,
+    61,
+    64,
+    93,
+    95,
+    109,
+    116,
+    118,
+    124,
+    133
+  ],
+  "rescued_slots": 15,
+  "candidate_audio_evaluated": 60,
+  "preserved_reference_slots": 40,
+  "nonreference_modified_slots": 152,
+  "baseline_mean_hi": 0.07798,
+  "firstpass_mean_hi": 0.06713,
+  "final_mean_hi": 0.040418,
+  "baseline_piercing_slots": 14,
+  "firstpass_piercing_slots": 13,
+  "final_piercing_slots": 5,
+  "no_midi_or_synthesis_method_changes": true,
+  "measurement_context": "0.7s C4 v.75 48k output; not full register audition or Bitwig/ASIO4ALL approval",
+  "per_outlier": [
+    {
+      "index": 5,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.643242,
+      "high_after": 0.3772,
+      "presence_before": 0.365845,
+      "presence_after": 0.4861,
+      "rms_change_db": -4.571
+    },
+    {
+      "index": 15,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.036659,
+      "high_after": 0.00654,
+      "presence_before": 0.102201,
+      "presence_after": 0.076269,
+      "rms_change_db": -0.212
+    },
+    {
+      "index": 20,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.33258,
+      "high_after": 0.042694,
+      "presence_before": 0.60319,
+      "presence_after": 0.170606,
+      "rms_change_db": -4.101
+    },
+    {
+      "index": 23,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.335978,
+      "high_after": 0.042263,
+      "presence_before": 0.580371,
+      "presence_after": 0.33192,
+      "rms_change_db": -2.145
+    },
+    {
+      "index": 37,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.535733,
+      "high_after": 0.283778,
+      "presence_before": 0.496356,
+      "presence_after": 0.614523,
+      "rms_change_db": 0.608
+    },
+    {
+      "index": 45,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.801875,
+      "high_after": 0.313399,
+      "presence_before": 0.474526,
+      "presence_after": 0.579079,
+      "rms_change_db": -5.347
+    },
+    {
+      "index": 61,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.289816,
+      "high_after": 0.215665,
+      "presence_before": 0.44106,
+      "presence_after": 0.364724,
+      "rms_change_db": 1.028
+    },
+    {
+      "index": 64,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.09764,
+      "high_after": 0.057505,
+      "presence_before": 0.329111,
+      "presence_after": 0.258031,
+      "rms_change_db": -0.23
+    },
+    {
+      "index": 93,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.77407,
+      "high_after": 0.374469,
+      "presence_before": 0.342367,
+      "presence_after": 0.525026,
+      "rms_change_db": -3.772
+    },
+    {
+      "index": 95,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.357635,
+      "high_after": 0.031005,
+      "presence_before": 0.348207,
+      "presence_after": 0.101195,
+      "rms_change_db": -2.132
+    },
+    {
+      "index": 109,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.762438,
+      "high_after": 0.262871,
+      "presence_before": 0.258077,
+      "presence_after": 0.431778,
+      "rms_change_db": -5.573
+    },
+    {
+      "index": 116,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.291221,
+      "high_after": 0.026231,
+      "presence_before": 0.476022,
+      "presence_after": 0.186701,
+      "rms_change_db": -2.534
+    },
+    {
+      "index": 118,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.393169,
+      "high_after": 0.068775,
+      "presence_before": 0.864648,
+      "presence_after": 0.314126,
+      "rms_change_db": -5.885
+    },
+    {
+      "index": 124,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.434099,
+      "high_after": 0.040868,
+      "presence_before": 0.837279,
+      "presence_after": 0.472747,
+      "rms_change_db": -5.815
+    },
+    {
+      "index": 133,
+      "accepted": true,
+      "variant": 2,
+      "high_before": 0.334367,
+      "high_after": 0.216574,
+      "presence_before": 0.52395,
+      "presence_after": 0.533824,
+      "rms_change_db": 0.585
+    }
+  ]
+}
