@@ -43,15 +43,17 @@ def patch_native(root):
  add(5015,"Bounce Damping","Corpus / Transient Articulation",0,100,65,"%");''','bounce definitions')
     b=rep(b,'uint64_t age=0;double freq=', 'uint64_t age=0;double bounceTime=0,bounceDecay=1;double freq=','voice timing')
     b=rep(b,'double fxSatMix_=0,fxChorusMix_=0,fxRevMix_=0,fxDiffMix_=0,fxSmoothAlpha_=1,chorusPhase_=0,chorusInc_=0;',
-          'double fxSatMix_=0,fxDelayMix_=0,fxRevMix_=0,fxDiffMix_=0,fxSmoothAlpha_=1,bounceDecayCoef_=1;', 'delay mix state')
+          'double fxSatMix_=0,fxDelayMix_=0,fxRevMix_=0,fxDiffMix_=0,fxSmoothAlpha_=1,bounceDecayCoef_=1;\n double delayLagOld_=0,delayLagTarget_=0,delayCrossfade_=1;', 'delay mix state')
     b=rep(b,'struct ChannelFX { Delay chorus;Allpass diffuse[4],inputDiffuse[2];double satPrevS=0,satPrevF=0; };',
           'struct ChannelFX { Delay stereoDelay;Allpass diffuse[4],inputDiffuse[2];double delayLP=0,satPrevS=0,satPrevF=0; };', 'channel effect buffer')
     a=rep(a,'f.chorus.sizeTo(size_t(fs_*.075)+8);','f.stereoDelay.sizeTo(size_t(std::ceil(fs_*6.10))+16);f.delayLP=0.;','preallocated delay')
     a=rep(a,'clearFxState();fxSatMix_=fxChorusMix_=fxRevMix_=fxDiffMix_=0;chorusPhase_=0;',
-          'clearFxState();fxSatMix_=fxDelayMix_=fxRevMix_=fxDiffMix_=0;','reset effect')
+          'clearFxState();fxSatMix_=fxDelayMix_=fxRevMix_=fxDiffMix_=0;delayLagOld_=delayLagTarget_=0;delayCrossfade_=1.;','reset effect')
     a=rep(a,'for(auto& f:fx_){f.chorus.clear();for(auto& a:f.diffuse)a.clear();for(auto& a:f.inputDiffuse)a.clear();f.satPrevS=0;f.satPrevF=0;}',
           'for(auto& f:fx_){f.stereoDelay.clear();f.delayLP=0.;for(auto& a:f.diffuse)a.clear();for(auto& a:f.inputDiffuse)a.clear();f.satPrevS=0;f.satPrevF=0;}','clear effect')
     a=rep(a,' chorusInc_=get(5008)/fs_;\n','', 'remove chorus oscillator')
+    a=rep(a,' fxSmoothAlpha_=1.-std::exp(-1./(fs_*.010));',
+          ' fxSmoothAlpha_=1.-std::exp(-1./(fs_*.010));\n const double nextDelayLag=clamp(get(5008),.02,6.)*fs_;\n if(delayLagTarget_<=0.){delayLagOld_=delayLagTarget_=nextDelayLag;delayCrossfade_=1.;}\n else if(std::abs(nextDelayLag-delayLagTarget_)>.5){\n  delayLagOld_=(delayCrossfade_<.5?delayLagOld_:delayLagTarget_);\n  delayLagTarget_=nextDelayLag;delayCrossfade_=0.;\n }','delay time crossfade scheduling')
     a=rep(a,'const double tCh=get(5003)>.5?clamp((get(5002)+space*10.)*.01,0.,1.):0.;',
           'const double tDelay=get(5003)>.5?clamp((get(5002)+space*10.)*.01,0.,1.):0.;','delay wet')
     a=rep(a,'fxSatMix_+=(tSat-fxSatMix_)*a;fxChorusMix_+=(tCh-fxChorusMix_)*a;fxRevMix_+=(tRev-fxRevMix_)*a;fxDiffMix_+=(tDif-fxDiffMix_)*a;',
@@ -64,7 +66,8 @@ def patch_native(root):
  // Host IDs 5002/5003 preserve wet/bypass; 5008 is now seconds, 5009 feedback.
  // All delay buffers are allocated in prepare; feedback is band-limited and bounded.
  if(settle(1,fxDelayMix_,tDelay)){
-  const double lag=clamp(get(5008),.02,6.)*fs_;
+  const double fade=delayCrossfade_;
+  const double lag=delayLagTarget_;
   const double feedback=clamp(get(5009)*.0082,0.,.82);
   const double dry[2]={l,r};
   double taps[2]{};
@@ -72,8 +75,14 @@ def patch_native(root):
    auto& f=fx_[c];
    const double samples=std::min(lag*(c==0?1.:1.013),double(f.stereoDelay.buf.size()-4));
    taps[c]=f.stereoDelay.read(samples);
+   if(fade<1.){
+    const double oldLag=std::min(delayLagOld_*(c==0?1.:1.013),double(f.stereoDelay.buf.size()-4));
+    const double a=clamp(fade,0.,1.);
+    taps[c]=lerp(f.stereoDelay.read(oldLag),taps[c],a);
+   }
    f.delayLP+=.24*(taps[c]-f.delayLP); // warm, stable low-pass in feedback path
   }
+  delayCrossfade_=std::min(1.,delayCrossfade_+1./std::max(1.,fs_*.025));
   for(int c=0;c<2;c++){
    auto& f=fx_[c];
    const double loop=clamp(dry[c]+feedback*(.89*f.delayLP+.11*fx_[1-c].delayLP),-4.,4.);
