@@ -10,3 +10,9 @@ CP69 modifies the user-approved CP68 candidate bank **after** CP67 DSP/user-bank
 - **Tests:** original native CP67 DSP and 192 bank baseline, 264 native single-note cases across 44.1/48/88.2/96kHz passed locally. Dedicated delay/bounce output-difference tests passed at all four rates, no NaN/stuck samples. The long-running 12-voice stress test and Windows ASIO4ALL still require final verification. All existing Windows CTests remain enabled, and the CP60 private test names are migrated from Chorus to Delay.
 
 Current CP69 is **experimental** until the Windows CI build and Bitwig host checks finish. Keep user-confirmed stable CP64R1, compiled CP67 and compiled CP68 as rollbacks. Baroque influences remain excluded.
+
+## Windows CP69 integration gate
+
+The CP69 Windows workflow, `.github/workflows/albedo-cp69-tonal-orchestra-windows.yml`, preserves every prior 17-step native CTest and adds `cp69_real_stereo_delay_and_pluck_bounce` (C++ output comparison at 44.1/48/88.2/96 kHz). RGNES desktop GUI changes are an additive WebView2 module; no reload-on-knob action.
+
+Historical `5008` and `5009` meanings explicitly change from chorus rate/spread to delay time/feedback. Existing sessions may require rechecking automation for these IDs; synth IDs remain unchanged.
