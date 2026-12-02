@@ -81,7 +81,7 @@ def main():
             if not (d['min']<=value<=d['max']):raise RuntimeError(f"CP67 program {row['index']} invalid param {pid}")
         for pid in extra:
             assert str(pid) in row['overrides']
-    assert all(token in h.read_text() for token in ['4004','4005','4006','4007','cp67-cellular-controls'])
+    assert all(token in h.read_text(encoding='utf-8') for token in ['4004','4005','4006','4007','cp67-cellular-controls'])
     args.report.parent.mkdir(parents=True,exist_ok=True)
     result={
       'checkpoint':'CP67 Experimental user export + authorized substitute banks',
