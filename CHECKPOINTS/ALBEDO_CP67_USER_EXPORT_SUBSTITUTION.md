@@ -49,3 +49,16 @@ The user's private `rgnes-gui-engineering` plugin (ID `plugins_6af97c4f3ef881919
 Keep CP67 an experimental valid checkpoint. Verify Windows build/exports with **actual** CI evidence and stable SHA. Run real Bitwig at 44.1/48/88.2/96kHz; idle→first note-on/off, CC64 and repeated same-pitch, 12+ voice polyphony, arp 110 BPM / 1/16, VST3 and CLAP, interface parameter gestures/automation, GUI resize, CPU and ASIO4ALL. Audition all 192 sounds with the **substituted** resources across registers, velocities and actual musical roles.
 
 **Local source+audio integration ZIP** `Albedo_CP67_Source_Sounds_QA_RGNES.zip` (~54 MB, verified extracted ZIP; SHA256 `ebbd8441d9000902aea3381c85707d6e77428e7da7583423a954029ed13931c8`) includes source, substituted resources, 192 new WAV auditions, test harnesses and RGNES plugin overlay. (The ChatGPT sandbox file is not automatically mirrored in GitHub.)
+
+## Windows compilation and runtime artifact verification (2026-12-01 Brazil)
+
+**Actual compiled CP67 native source SHA:** `b6d234005c69fd8d747a62e2695994a0c838fcb2`. **Windows GitHub Actions run:** [46783584675](https://github.com/uill12/Plugins-VST-s/actions/runs/46783584675). The job reached 75 successful steps, including final CMake compilation, JUCE/CTest, PE32+ AMD64 CLAP/VST3 binary export and host geometry tests, user-authorized substitute VTRB1 resource SHA and exact embedding, 192-program Hi-Fi/MIDI QA, 20 buffer/rate scenarios and 18,336 CP49 output-pair comparisons. The *overall job conclusion was failure solely at the optional CP50 Target Matcher packaging step*, because legacy `patches/cp50/export_recipes.py` expected a `recipe` field that the authoritative CP67 user preset export deliberately lacks. This did not invalidate or prevent publication of compiled binaries, but **do not call the entire run successful**.
+
+**Published native CLAP/VST3 artifact:** [15559390917](https://github.com/uill12/Plugins-VST-s/actions/runs/46783584675/artifacts/15559390917). Independently downloaded via the GitHub artifact connector and verified in the ChatGPT runtime: ZIP CRC extraction passed, six package entries, both binary contents match `SHA256SUMS.txt`; artifact ZIP SHA256 `f48680b8a9dd3e7d532539aa3e00c2e5b246d3415aeb7a829c9b46a3e50960ce`. Native binary hashes:
+
+- `Albedo_CP67_Experimental.clap`: `5fafb94a30c2792d2f226fbd7dcb02d2cce990f475600be329c2940ab07c8eed`.
+- VST3 x86_64-win module: `85799e6719d7eb80885cbc5ee1dfd60b465ffb3a2b1b8190b445a9d8e11439e2`.
+
+The target matcher source adapter on branch commit `729ec60b364b2a8e341ef9033d62d2e01fba5f36` now derives CP67 recipe descriptors from *actual parameters*, preserving the original preset data, and labels its substitute material provenance. A follow-up run [46785546061](https://github.com/uill12/Plugins-VST-s/actions/runs/46785546061) was triggered for full workflow validation; **its final outcome is separate and not implied to be successful until checked**.
+
+**Release status:** CP67 is the authoritative user-supplied development checkpoint, compiled native Windows CLAP/VST3 with explicit original sound replacement and independent artifact checks, still **experimental pending actual Bitwig/ASIO4ALL hands-on approval**. CP66 compiled rollback and CP64R1 user-confirmed stable remain preserved.
