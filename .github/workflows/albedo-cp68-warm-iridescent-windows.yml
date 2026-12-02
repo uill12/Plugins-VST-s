@@ -986,6 +986,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CP69 delay/bounce GUI registry migration failed' }
           python patches/cp69/patch_legacy_tests.py --repo .
           if ($LASTEXITCODE -ne 0) { throw 'CP69 historical safety tests were not updated for delay' }
+          # CP69 realtime requirement: delay clearing is a logical validity reset,
+          # never an unbounded multi-megabyte memset on the ASIO audio thread.
+          python -c "import pathlib; s=pathlib.Path('Albedo-Quintessential-Synth/src/vitriol_dsp.cpp').read_text(encoding='utf-8'); assert 'pos=valid=0' in s and 'lag+2.>=double(valid)' in s; print('CP69 RT-safe delay clear and stale-tail read gate PASS')"
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 delay old samples may leak or audio-thread memory clear is unbounded' }
           node --check patches/cp69/cp69_bounce_controls.js
           if ($LASTEXITCODE -ne 0) { throw 'CP69 inline WebView2 bounce control syntax invalid' }
           python -c "import json,pathlib; d=json.loads(pathlib.Path('CP69_Integration_QA.json').read_text(encoding='utf-8')); assert d['version']=='1.0.69' and d['programs']==192 and d['plucks_with_bounce']==25; v=pathlib.Path('Albedo-Quintessential-Synth/include/vitriol_params.hpp').read_text(encoding='utf-8'); assert all(x in v for x in ('Stereo Delay','Bounce Amount','Bounce Rate','Bounce Damping')) and 'Chorus Rate' not in v; print('CP69: orchestral physical, 25 spring plucks, stereo delay code gate PASS')"
