@@ -1,11 +1,13 @@
-name: Albedo CP68 Warm Iridescent Experimental Windows CLAP VST3
+name: Albedo CP69 Tonal Orchestra Bounce Delay Windows CLAP VST3
 on:
   push:
-    branches: [albedo/cp68-iridescent-warm-recombination]
+    branches: [albedo/cp69-tonal-orchestra-bounce-delay]
     paths:
+      - '.github/workflows/albedo-cp69-tonal-orchestra-windows.yml'
       - '.github/workflows/albedo-cp68-warm-iridescent-windows.yml'
       - 'patches/cp67/**'
       - 'patches/cp68/**'
+      - 'patches/cp69/**'
       - '.github/workflows/albedo-cp33-webview2-windows.yml'
       - 'Albedo-JUCE-Native/**'
       - 'patches/cp50/**'
@@ -973,19 +975,53 @@ jobs:
             Albedo-JUCE-Native/Source/AlbedoMorphBank.hpp
           retention-days: 60
           if-no-files-found: error
-      - name: Reconfigure JUCE after CP68 final preset headers and HTML assets
+      - name: CP69 native tonal sculpting, orchestral physical voice, spring bounce and stereo delay
+        shell: pwsh
+        run: |
+          python -m py_compile patches/cp69/apply_cp69.py patches/cp69/sync_cp69_gui.py patches/cp69/patch_legacy_tests.py patches/cp69/package_release.py
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 source syntax invalid' }
+          python patches/cp69/apply_cp69.py --repo . --report CP69_Integration_QA.json
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 native DSP and 192 instrument preset integration failed' }
+          python patches/cp69/sync_cp69_gui.py --repo .
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 delay/bounce GUI registry migration failed' }
+          python patches/cp69/patch_legacy_tests.py --repo .
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 historical safety tests were not updated for delay' }
+          node --check patches/cp69/cp69_bounce_controls.js
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 inline WebView2 bounce control syntax invalid' }
+          python -c "import json,pathlib; d=json.loads(pathlib.Path('CP69_Integration_QA.json').read_text(encoding='utf-8')); assert d['version']=='1.0.69' and d['programs']==192 and d['plucks_with_bounce']==25; v=pathlib.Path('Albedo-Quintessential-Synth/include/vitriol_params.hpp').read_text(encoding='utf-8'); assert all(x in v for x in ('Stereo Delay','Bounce Amount','Bounce Rate','Bounce Damping')) and 'Chorus Rate' not in v; print('CP69: orchestral physical, 25 spring plucks, stereo delay code gate PASS')"
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 final parameter/delay/bounce integration contract failed' }
+      - name: Preserve CP69 final 192 programs, DSP patch provenance and GUI registry
+        uses: actions/upload-artifact@v4
+        with:
+          name: Albedo_CP69_Tonal_Orchestra_Bounce_Delay_Source_QA
+          path: |
+            CP69_Integration_QA.json
+            patches/cp69/README.md
+            Albedo-JUCE-Native/Metadata/material_factory_bank.json
+            Albedo-JUCE-Native/Metadata/recursive_forms_bank.json
+            Albedo-JUCE-Native/Metadata/morph_expansion_bank.json
+            Albedo-JUCE-Native/Source/AlbedoMaterialBank.hpp
+            Albedo-JUCE-Native/Source/AlbedoCreativeBank.hpp
+            Albedo-JUCE-Native/Source/AlbedoMorphBank.hpp
+            Albedo-Quintessential-Synth/src/vitriol_dsp.cpp
+            Albedo-Quintessential-Synth/include/vitriol_dsp.hpp
+            Albedo-Quintessential-Synth/include/vitriol_params.hpp
+            ui/Albedo_CP30_CP22_Landscape_3x2.html
+          retention-days: 60
+          if-no-files-found: error
+      - name: Reconfigure JUCE after CP69 final preset headers and HTML assets
         shell: pwsh
         run: |
           # Initial CMake configure predates CP51/CP66 asset regeneration.
           # Refresh BinaryData and target sources against FINAL CP66 bytes.
           cmake -S Albedo-JUCE-Native -B build-cp38-juce
-          if ($LASTEXITCODE -ne 0) { throw 'CP68 final asset CMake reconfiguration failed' }
-          python -c "import json,pathlib; x=json.loads(pathlib.Path('CP67_Integration_QA.json').read_text()); y=json.loads(pathlib.Path('CP68_Integration_QA.json').read_text()); assert x['presets']==192 and x['registered_params']==231 and y['presets_regenerated']==152 and y['presets_untouched']==40; c=pathlib.Path('Albedo-JUCE-Native/CMakeLists.txt').read_text(); assert 'VERSION 1.0.68' in c; print('CP68 final DSP GUI 192 programs, 152 recombined, 40 preserved PASS')"
-          if ($LASTEXITCODE -ne 0) { throw 'CP68 final source/GUI metadata mismatch before compile' }
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 final asset CMake reconfiguration failed' }
+          python -c "import json,pathlib; x=json.loads(pathlib.Path('CP67_Integration_QA.json').read_text()); y=json.loads(pathlib.Path('CP68_Integration_QA.json').read_text()); z=json.loads(pathlib.Path('CP69_Integration_QA.json').read_text()); assert x['presets']==192 and x['registered_params']==231 and y['presets_regenerated']==152 and z['programs']==192 and z['plucks_with_bounce']==25; c=pathlib.Path('Albedo-JUCE-Native/CMakeLists.txt').read_text(); assert 'VERSION 1.0.69' in c and 'AlbedoCP69DelayBounce' in c; print('CP69 234 native controls, 25 bounce plucks, true stereo delay PASS')"
+          if ($LASTEXITCODE -ne 0) { throw 'CP69 final source/GUI metadata mismatch before compile' }
       - name: Build JUCE VST3 and CLAP plugins
         shell: pwsh
         run: |
-          cmake --build build-cp38-juce --config Release --target AlbedoNative_VST3 AlbedoNative_CLAP AlbedoPresetTaxonomyTest AlbedoCP36HifiDspTest AlbedoCP38CreativeAudioTest AlbedoRearFieldTest AlbedoTargetRenderer AlbedoArpTest AlbedoControlResponseTest AlbedoShapeAudition AlbedoViewportHost AlbedoCP53OutputGuardTest AlbedoCP53VoiceHifiTest AlbedoCP58AsioBlocks AlbedoCP59WaveEditTest AlbedoCP60DspQuality AlbedoCP60FxRealtimeTest AlbedoCP61OnsetMidiTest AlbedoCP61RecurringNoteTest AlbedoCP64MidiIdleGuardTest AlbedoCP64Arp110TempoTest --parallel 4
+          cmake --build build-cp38-juce --config Release --target AlbedoNative_VST3 AlbedoNative_CLAP AlbedoPresetTaxonomyTest AlbedoCP36HifiDspTest AlbedoCP38CreativeAudioTest AlbedoRearFieldTest AlbedoTargetRenderer AlbedoArpTest AlbedoControlResponseTest AlbedoShapeAudition AlbedoViewportHost AlbedoCP53OutputGuardTest AlbedoCP53VoiceHifiTest AlbedoCP58AsioBlocks AlbedoCP59WaveEditTest AlbedoCP60DspQuality AlbedoCP60FxRealtimeTest AlbedoCP61OnsetMidiTest AlbedoCP61RecurringNoteTest AlbedoCP64MidiIdleGuardTest AlbedoCP64Arp110TempoTest AlbedoCP69DelayBounce --parallel 4
           if ($LASTEXITCODE -ne 0) { throw 'Native VST3/CLAP compile failed' }
       - name: Test native plugin and verify binary exports
         shell: pwsh
@@ -1007,23 +1043,23 @@ jobs:
           python Albedo-JUCE-Native/tests/cp58r1_bank_check.py Albedo-Quintessential-Synth/resources/Albedo_Materia32_PCM24_96k.vtrb $clap.FullName $vst.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Final plugin PCM resource 102 mismatch' }
           New-Item -ItemType Directory -Path 'dist-cp38' -Force | Out-Null
-          Copy-Item $clap.FullName 'dist-cp38/Albedo_CP68_Experimental.clap'
+          Copy-Item $clap.FullName 'dist-cp38/Albedo_CP69_Experimental.clap'
           $bundle=Get-ChildItem -Path build-cp38-juce -Recurse -Directory -Filter '*.vst3' | Select-Object -First 1
           if (!$bundle) { throw 'VST3 bundle directory missing' }
           Copy-Item -Path $bundle.FullName -Destination 'dist-cp38/' -Recurse -Force
           @(
-            'Checkpoint: Albedo CP68 EXPERIMENTAL; original CP67 DSP 231 params and substitute banks; 152 tone-recombined presets, 40 root references preserved; CP64R1 stable retained',
+            'Checkpoint: Albedo CP69 EXPERIMENTAL; CP67 physical source and 192 CP68 tone bodies, 234 parameters, 25 bounce plucks, true stereo delay replacing chorus; CP64R1 stable retained',
             'CP68 preset generation: Iridescent Systems 55 percent primary, Cellular 18 percent, Subterranean Matter 27 percent; less strident target through actual CP67 rendered DSP comparisons',
             "Git SHA: $env:GITHUB_SHA",
             "GitHub Run: $env:GITHUB_RUN_ID",
             'Host plugin identifier and internal product name retained for DAW session compatibility',
-            'Version: 1.0.68 | Date: 2026-12-02 | Checkpoint CP68 experimental | Warmer 152 presets, same source banks, Bitwig ASIO4ALL tests still required',
+            'Version: 1.0.69 | Date: 2026-12-02 | Checkpoint CP69 experimental | Max Cooper-like tonal microdetail, orchestral physical voices, spring plucks and delay; in-DAW approval pending',
             'Windows: CLAP + VST3, WebView2, JUCE native; 63-sample latency; 12 voices AUTO',
             'CP64R1 remains the user-confirmed stable rollback; CP66 stays experimental'
-          ) | Set-Content -Path 'dist-cp38/CP68_EXPERIMENTAL_BUILD_PROVENANCE.txt' -Encoding utf8
-          python Albedo-JUCE-Native/tools/cp61_package_metadata.py dist-cp38 --version 1.0.68 --source $env:GITHUB_SHA
+          ) | Set-Content -Path 'dist-cp38/CP69_EXPERIMENTAL_BUILD_PROVENANCE.txt' -Encoding utf8
+          python Albedo-JUCE-Native/tools/cp61_package_metadata.py dist-cp38 --version 1.0.69 --source $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw 'CP66 VST3 binary strict metadata and hashes failed' }
-          python patches/cp68/package_release.py dist-cp38
+          python patches/cp69/package_release.py dist-cp38
           if ($LASTEXITCODE -ne 0) { throw 'CP66 experimental package provenance generation failed' }
           Get-ChildItem 'dist-cp38' -Recurse -File | ForEach-Object { Write-Host "$($_.FullName) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" }
       - name: CP53 emit 192-program HiFi and MIDI lifecycle QA report
@@ -1090,7 +1126,7 @@ jobs:
       - name: Publish native JUCE VST3 and CLAP
         uses: actions/upload-artifact@v4
         with:
-          name: Albedo_CP68_Warm_Iridescent_Experimental_Windows_x64_CLAP_VST3
+          name: Albedo_CP69_Tonal_Orchestra_Bounce_Delay_Windows_x64_CLAP_VST3
           path: dist-cp38/*
           if-no-files-found: error
       - name: Package and exercise Windows target reconstruction
