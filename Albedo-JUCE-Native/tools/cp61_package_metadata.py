@@ -29,7 +29,16 @@ sums=[]
 for f in binary:
     payload=f.read_bytes()
     assert len(payload)>2_000_000 and payload[:2]==b"MZ",(f,len(payload))
-    assert b"VTRB2\0\0\0" in payload, f"Missing embedded 32-material PCM bank in {f}"
+    if args.version=="1.0.67":
+        # CP67 original sound bank absent: explicitly user-authorized
+        # deterministic substitute must be present byte-for-byte in PE64.
+        asset=Path("Albedo-Quintessential-Synth/resources/Albedo_Materia32_PCM24_96k.vtrb")
+        assert asset.is_file(),asset
+        expected=asset.read_bytes()
+        assert hashlib.sha256(expected).hexdigest()=="10cb6a6d2d8237d12b03cc7fcbe451fb4c324792ad68393cdbf8a6ae784e6496"
+        assert expected in payload, f"CP67 substitute PCM bank not embedded in {f}"
+    else:
+        assert b"VTRB2\0\0\0" in payload, f"Missing embedded legacy 32-material PCM bank in {f}"
     assert b"ALBWT59\0" in payload, f"Missing embedded WaveEdit CC0 mip/grain bank in {f}"
     sums.append(f"{hashlib.sha256(payload).hexdigest()}  {f.relative_to(root).as_posix()}")
 (root/"SHA256SUMS.txt").write_text("\n".join(sums)+"\n",encoding="utf-8")
