@@ -49,3 +49,19 @@ The build branch `albedo/cp68-iridescent-warm-recombination` contains:
 The local objective renderer measures one C4 example at 48 kHz; musical harshness varies across pitch, note velocity and real speakers. Compare higher octaves and instruments at realistic velocities, sustained 12+ voices, ASIO4ALL buffer/CPU and Bitwig idle-note/arp 110 BPM 1/16 timing before promoting CP68. A green Windows compilation is not a substitute for human audition.
 
 Preserve CP67 verified Windows release and the **user-confirmed stable CP64R1** as rollbacks.
+
+## Additional multi-register and native-voice QA (2026-12-02)
+
+A second 192-program render at **C5 / MIDI 72** (0.7 s, velocity 0.75, 48 kHz) compared CP67 versus the regenerated CP68 bank using the **same actual C++ DSP and substituted resources**:
+
+| C5 measure for the 152 regenerated programs | CP67 | CP68 |
+|---|---:|---:|
+| Mean relative upper-frequency energy | 13.052% | 8.0287% |
+| Above 25% high-frequency ratio | 28 | 14 |
+| Silence/clipping in all 192 output WAVs | — | 0 / 0 |
+
+Root-reference parameter values remain identical across all 40 reference programs; C5 spectral measurements of those original programs agree within `1e-5` ratio (floating-point/TSV serialization).
+
+Furthermore, **264 native single-note cases** passed (44.1/48/88.2/96 kHz) with all finite audio and all released voices; **48 twelve-voice chord cases** passed at 48 and 88.2 kHz with no stuck voices, nonfinite audio or clipped samples. Maximum chord peak observed: `0.603629`.
+
+These gates are objective tests, not user listening approval. The upper register has comparatively more energy above 4.4 kHz; some bright/textured material remains intentionally present. Do not remove that expressive range by blindly applying the same lowpass cutoff across every preset family.
