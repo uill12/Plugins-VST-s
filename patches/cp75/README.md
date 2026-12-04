@@ -1,0 +1,3 @@
+# Albedo CP75
+Approved CP75 GUI + CP72 sound candidate, based on verified CP69 Windows source (baabb917627e2c282fd42d7b2a092eae1c4531ae).
+Nine checksum-protected source payload segments; apply after CP69, before final JUCE configure. The workflow runs the existing native regression suite, host bounds check, PE exports and resource checks. Stable CP69 is not changed. Windows CI and manual Bitwig approval are separate gates.
