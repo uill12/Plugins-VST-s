@@ -1,0 +1,66 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "Engine.h"
+#include <array>
+#include <vector>
+#include <map>
+
+class KazgrunProcessor : public juce::AudioProcessor {
+public:
+    KazgrunProcessor();
+    ~KazgrunProcessor() override = default;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Kazgrun-dur"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 8.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return "Init"; }
+    void changeProgramName(int, const juce::String&) override {}
+
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    // mod matrix destination list: index 0 = none, then pitch, pan, then every float parameter
+    static const std::vector<int>& destList();
+
+    juce::AudioProcessorValueTreeState apvts;
+    kz::Engine engine;
+
+    // factory presets: overrides applied on top of every default
+    // name is two lower-case words; family is one of the 8 families; tags are
+    // character words (dark, bright, moving, static, rhythmic) separated by spaces
+    struct Preset { const char* name; const char* family; const char* tags; std::vector<std::pair<const char*, float>> values; };
+    static const juce::StringArray& families();
+    static const std::vector<Preset>& presets();
+    void loadPreset(int index);
+    int currentPreset = 0;
+
+    // editor-only state, kept with the plugin state
+    float uiScale = 1.f;          // 0.75 .. 2.0, 1.0 = 1440 x 900
+    bool reduceMotion = false;
+    juce::StringArray favourites; // preset names
+    std::map<juce::String, juce::Point<int>> popupPos;   // per pop-up, this session
+
+private:
+    void handleMidi(const juce::MidiMessage& m);
+    std::array<std::atomic<float>*, kz::NUM_PARAMS> raw {};
+    struct SlotRaw { std::atomic<float>* src = nullptr; std::atomic<float>* dest = nullptr; std::atomic<float>* via = nullptr; std::atomic<float>* curve = nullptr; };
+    std::array<SlotRaw, kz::kNumSlots> slotRaw {};
+    juce::AudioBuffer<float> scratch;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KazgrunProcessor)
+};

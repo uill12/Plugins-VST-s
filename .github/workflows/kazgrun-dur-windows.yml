@@ -1,0 +1,36 @@
+name: Kazgrun-dur Windows build
+
+on:
+  push:
+    branches: [kazgrun-dur]
+    paths: ['Kazgrun-dur/**', '.github/workflows/kazgrun-dur-windows.yml']
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Kazgrun-dur
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel --target KazgrunDur_VST3 KazgrunDur_Standalone kz_render
+      - name: Render demo patches
+        run: |
+          mkdir demo
+          build\Release\kz_render.exe demo
+      - name: Build installer
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\kazgrun-dur.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kazgrun-dur-windows
+          path: |
+            Kazgrun-dur/build/KazgrunDur_artefacts/Release/VST3/
+            Kazgrun-dur/build/KazgrunDur_artefacts/Release/Standalone/
+            Kazgrun-dur/installer/Output/*.exe
+            Kazgrun-dur/demo/*.wav
