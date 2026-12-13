@@ -33,7 +33,19 @@ if(KZ_BUILD_PLUGIN)
         IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
         VST3_CATEGORIES Instrument Synth
+        ICON_BIG plugin/icon/icon.png
         COPY_PLUGIN_AFTER_BUILD FALSE)
+
+    # the standalone app reaches its device manager to show the Audio & MIDI pop-up
+    target_compile_definitions(KazgrunDur PRIVATE KZ_STANDALONE_HOLDER=1)
+
+    # ASIO on Windows: point KZ_ASIO_SDK at the Steinberg ASIO SDK folder (the one holding common/)
+    set(KZ_ASIO_SDK "" CACHE PATH "Steinberg ASIO SDK root (Windows only)")
+    if(WIN32 AND KZ_ASIO_SDK)
+        target_compile_definitions(KazgrunDur PRIVATE JUCE_ASIO=1)
+        target_include_directories(KazgrunDur PRIVATE "${KZ_ASIO_SDK}/common")
+        message(STATUS "Kazgrun-dur: ASIO enabled from ${KZ_ASIO_SDK}")
+    endif()
 
     juce_add_binary_data(KazgrunFonts SOURCES
         plugin/fonts/Cinzel-SemiBold.ttf plugin/fonts/Inter-Medium.ttf plugin/fonts/JetBrainsMono-Medium.ttf)

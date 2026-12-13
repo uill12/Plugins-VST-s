@@ -1,4 +1,7 @@
 #include "PluginEditor.h"
+#if KZ_STANDALONE_HOLDER
+ #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+#endif
 
 using namespace kzui;
 
@@ -84,6 +87,29 @@ void drawCheck(juce::Graphics& g, Check& c, juce::Rectangle<float> r) {
 } // namespace
 
 namespace kzui {
+
+// The standalone app's device manager, or nullptr inside a DAW.
+inline juce::AudioDeviceManager* standaloneDevices() {
+   #if KZ_STANDALONE_HOLDER
+    if (juce::PluginHostType::getPluginLoadedAs() == juce::AudioProcessor::wrapperType_Standalone)
+        if (auto* h = juce::StandalonePluginHolder::getInstance()) return &h->deviceManager;
+   #endif
+    return nullptr;
+}
+
+// Audio & MIDI body: driver type (Windows Audio, ASIO...), output device, rate,
+// buffer and the MIDI controllers to listen to.
+class DeviceBody : public juce::Component {
+public:
+    explicit DeviceBody(juce::AudioDeviceManager& dm) : sel(dm, 0, 0, 2, 2, true, false, true, false) {
+        sel.setItemHeight(28);
+        addAndMakeVisible(sel);
+    }
+    static constexpr int W = 540, H = 470;
+    void resized() override { sel.setBounds(getLocalBounds()); }
+private:
+    juce::AudioDeviceSelectorComponent sel;
+};
 
 // ================================================================ Card
 Card::Card(juce::String t, juce::String s, juce::Colour c, bool expandable) : title(std::move(t)), sigil(std::move(s)), colour(c) {
@@ -292,8 +318,11 @@ class HeaderBar : public juce::Component {
 public:
     HeaderBar(KazgrunProcessor& p, Content& c) : proc(p), content(c), preset(p), mode(p, "play_mode"), voices(p, "voices"),
           quality(p, "quality"), matrix(p), master(p, "master_gain", "Master", 16.f), prev("left", "Previous preset"),
-          next("right", "Next preset"), gear("gear", "Settings: UI scale, motion, glide, drift, bend") {
+          next("right", "Next preset"), gear("gear", "Settings: UI scale, motion, glide, drift, bend"),
+          audio("audio", "Audio & MIDI: output device, driver (ASIO) and MIDI controllers") {
         for (juce::Component* k : std::initializer_list<juce::Component*> { &preset, &mode, &voices, &quality, &matrix, &master, &prev, &next, &gear, &meter }) addAndMakeVisible(k);
+        if (juce::PluginHostType::getPluginLoadedAs() == juce::AudioProcessor::wrapperType_Standalone) addAndMakeVisible(audio);
+        audio.onClick = [this] { content.togglePopup("audio"); };
         master.setInline(true);
         prev.onClick = [this] { proc.loadPreset(proc.currentPreset - 1); content.repaint(); };
         next.onClick = [this] { proc.loadPreset(proc.currentPreset + 1); content.repaint(); };
@@ -317,6 +346,7 @@ public:
         int x = getWidth() - 14;
         auto place = [&](juce::Component& c, int w, int h) { x -= w; c.setBounds(x, cy - h / 2, w, h); x -= 12; };
         place(gear, 32, 32);
+        if (audio.isVisible()) place(audio, 32, 32);
         place(meter, 34, 30);
         place(master, 110, 46);
         place(matrix, 168, 36);
@@ -336,7 +366,7 @@ private:
     Segment quality;
     MatrixButton matrix;
     Knob master;
-    IconButton prev, next, gear;
+    IconButton prev, next, gear, audio;
     Meter meter;
 };
 
@@ -883,6 +913,11 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
     } else if (key == "presets") {
         pp = std::make_unique<Popup>(p, key, "PRESETS", "merged");
         pp->body = pp->own<PresetBrowser>(p, [this] { repaint(); }); pp->bodyW = PresetBrowser::W; pp->bodyH = PresetBrowser::H;
+    } else if (key == "audio") {
+        auto* dm = standaloneDevices();
+        if (dm == nullptr) return {};
+        pp = std::make_unique<Popup>(p, key, "AUDIO & MIDI", "audio");
+        pp->body = pp->own<DeviceBody>(*dm); pp->bodyW = DeviceBody::W; pp->bodyH = DeviceBody::H;
     } else if (key == "settings") {
         pp = std::make_unique<Popup>(p, key, "SETTINGS", "gear");
         static const float scales[5] = { 0.75f, 1.f, 1.25f, 1.5f, 2.f };
@@ -895,7 +930,7 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
         pp->rows.push_back({ "PLAY", "key", { K("glide", "Glide"), K("drift", "Drift"), K("bend_range", "Bend") } });
     }
     if (pp) {
-        const bool right = key == "vf" || key == "env" || key == "lfo" || key == "arp" || key == "settings" || key == "matrix" || key == "presets";
+        const bool right = key == "vf" || key == "env" || key == "lfo" || key == "arp" || key == "settings" || key == "matrix" || key == "presets" || key == "audio";
         pp->maxW = right ? 590 : 512;
         pp->fit();
     }
@@ -936,7 +971,7 @@ void Content::placePopup(Popup& pp) {
     auto it = proc.popupPos.find(pp.key);
     if (it != proc.popupPos.end()) pp.setTopLeftPosition(it->second);
     else {
-        const bool rightSide = pp.key == "vf" || pp.key == "env" || pp.key == "lfo" || pp.key == "arp" || pp.key == "settings" || pp.key == "matrix" || pp.key == "presets";
+        const bool rightSide = pp.key == "vf" || pp.key == "env" || pp.key == "lfo" || pp.key == "arp" || pp.key == "settings" || pp.key == "matrix" || pp.key == "presets" || pp.key == "audio";
         if (pp.key.startsWith("fx")) {
             const int i = pp.key.getLastCharacters(1).getIntValue();
             int order[6]; kz::decodeOrder((int)rawParam(proc, "fx_order"), order);
@@ -1022,6 +1057,9 @@ KazgrunEditor::KazgrunEditor(KazgrunProcessor& p) : AudioProcessorEditor(p), pro
     if (auto* c = getConstrainer()) c->setFixedAspectRatio((double)kW / kH);
     setSize(juce::roundToInt(1440 * p.uiScale), juce::roundToInt(900 * p.uiScale));
     startTimerHz(30);
+    // debugging aid: KZ_OPEN_POPUP=audio opens a pop-up shortly after start
+    if (auto* env = std::getenv("KZ_OPEN_POPUP"))
+        juce::Timer::callAfterDelay(800, [safe = juce::Component::SafePointer<KazgrunEditor>(this), key = juce::String(env)] { if (safe) safe->openPopup(key); });
 }
 
 KazgrunEditor::~KazgrunEditor() {

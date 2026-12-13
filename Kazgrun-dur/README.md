@@ -48,3 +48,13 @@ vf, env, lfo, wolfram, arp, fx0..fx5, matrix, presets, settings), written to
 The editor follows the v3 "visibility first" conventions: cards with a graph and 3 to 4
 front knobs (40 px bodies), expand buttons that open non-modal pop-ups (88% opaque over a
 blurred copy of the page, never over the XY orb), ether (#8FF0E0) only for modulation.
+
+## Standalone app on Windows
+
+The standalone app has an Audio & MIDI pop-up (speaker button in the header): driver type
+(Windows Audio, DirectSound, ASIO), output device, sample rate, buffer size and the MIDI
+controllers to listen to. ASIO is compiled in when CMake gets `-DKZ_ASIO_SDK=<path>` pointing
+at the Steinberg ASIO SDK; the Windows workflow downloads the SDK at build time. Steinberg
+offers the ASIO SDK under GPLv3 or a proprietary licence: a binary built with it under GPLv3
+must be distributed under GPLv3 terms. The installer adds a desktop shortcut (optional) and a
+Start menu entry. `tools/make_icon.py` draws the app icon.

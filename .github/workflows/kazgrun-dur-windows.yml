@@ -14,8 +14,18 @@ jobs:
         working-directory: Kazgrun-dur
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch ASIO SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://www.steinberg.net/asiosdk -OutFile asiosdk.zip -MaximumRedirection 10 -UserAgent "Mozilla/5.0"
+          Expand-Archive asiosdk.zip -DestinationPath asiosdk
+          $h = Get-ChildItem asiosdk -Recurse -Filter iasiodrv.h | Select-Object -First 1
+          if (-not $h) { throw "iasiodrv.h not found in the ASIO SDK download" }
+          "ASIO_SDK=$(Split-Path (Split-Path $h.FullName))" | Out-File -Append $env:GITHUB_ENV
       - name: Configure
-        run: cmake -S . -B build -A x64
+        run: |
+          cmake -S . -B build -A x64 "-DKZ_ASIO_SDK=$env:ASIO_SDK" | Tee-Object cfg.txt
+          if (-not (Select-String -Path cfg.txt -Pattern "ASIO enabled")) { throw "ASIO was not enabled" }
       - name: Build
         run: cmake --build build --config Release --parallel --target KazgrunDur_VST3 KazgrunDur_Standalone kz_render
       - name: Render demo patches

@@ -253,6 +253,17 @@ public:
         setColour(juce::TextEditor::outlineColourId, col::border);
         setColour(juce::TextEditor::focusedOutlineColourId, col::value);
         setColour(juce::CaretComponent::caretColourId, col::value);
+        // device selector (standalone Audio & MIDI pop-up)
+        setColour(juce::Label::textColourId, col::text);
+        setColour(juce::ListBox::backgroundColourId, col::graphBg);
+        setColour(juce::ListBox::outlineColourId, col::border);
+        setColour(juce::ListBox::textColourId, col::text);
+        setColour(juce::ToggleButton::textColourId, col::text);
+        setColour(juce::ToggleButton::tickColourId, col::value);
+        setColour(juce::ToggleButton::tickDisabledColourId, col::border);
+        setColour(juce::TextButton::buttonColourId, col::field);
+        setColour(juce::TextButton::textColourOffId, col::text);
+        setColour(juce::ScrollBar::thumbColourId, col::bronze);
     }
     void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box) override {
         const auto r = juce::Rectangle<float>(0, 0, (float)w, (float)h).reduced(0.5f);

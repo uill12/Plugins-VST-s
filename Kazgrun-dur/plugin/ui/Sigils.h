@@ -96,6 +96,8 @@ inline SigilShape makeSigil(const juce::String& n) {
         circle(s.stroke, 12, 12, 3.5f); s.stroke.addPath(d("M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9"));
     } else if (n == "handle") {
         for (float x : { 9.f, 15.f }) for (float y : { 6.f, 12.f, 18.f }) circle(s.fill, x, y, 1.5f);
+    } else if (n == "audio") {
+        s.stroke = d("M3 9 H7 L12 5 V19 L7 15 H3 Z M16 9 C17.5 10.5 17.5 13.5 16 15 M19 6 C22 9 22 15 19 18");
     } else if (n == "left") {
         s.stroke = d("M15 5 L8 12 L15 19");
     } else if (n == "right") {
