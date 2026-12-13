@@ -9,8 +9,11 @@ Engine spec: https://claude.ai/artifact/DN6ZhbrLwudSe5F2pnLZhS
 ## Layout
 
 - `engine/` plain C++17 engine, no JUCE: `Params.h` (every parameter, stable IDs),
-  `Cores.h`, `Wolfram.h`, `Modulation.h`, `Fx.h`, `Engine.h/.cpp`
+  `Cores.h`, `Body.h` (modal body resonator), `Wolfram.h`, `Modulation.h`, `Fx.h`, `Engine.h/.cpp`
 - `tools/render.cpp` offline renderer: plays demo patches, writes WAVs, reports peak, NaN and CPU
+- `tools/render_presets.cpp` (`kz_presets <folder> [probe]`) renders every factory preset and
+  prints level, loudness and brightness figures; `probe` plays the same two notes for all
+  presets so their timbres can be compared
 - `plugin/` JUCE 8 wrapper (VST3 + standalone) with the v3 editor (`plugin/ui/`: Theme, Sigils, Controls, Views)
 - `installer/` Inno Setup script for the Windows installer
 - `.github/workflows/build.yml` Windows build on GitHub Actions
@@ -32,6 +35,15 @@ Render the demo patches: `build/kz_render <output folder>`.
 
 - Never rename a parameter ID in `engine/Params.h`, and add new parameters only
   at the end, so saved projects and mod matrix routes keep working.
+
+## Body and presets
+
+Each voice ends in a Body stage after the voice filter: eight tuned resonators shaped as
+Wood, String, Tube, Glass, Metal or Box, driven by the voice and struck by a short pick at
+note start (controls in the Filter & Body pop-up). The 36 factory presets sit in 18 families,
+each with an evocative name, a plain sound type ("Undertow · bass"), its own colour, sigil
+and motif in the browser. Preset loudness is matched by a per-preset trim (measured with
+`kz_presets`, 90th percentile of 400 ms windows, target -14 dB).
 
 ## Fonts
 

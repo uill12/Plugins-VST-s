@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "ui/Views.h"
+#include "ui/Families.h"
 
 namespace kzui {
 

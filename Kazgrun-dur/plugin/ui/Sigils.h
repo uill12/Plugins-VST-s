@@ -98,6 +98,43 @@ inline SigilShape makeSigil(const juce::String& n) {
         for (float x : { 9.f, 15.f }) for (float y : { 6.f, 12.f, 18.f }) circle(s.fill, x, y, 1.5f);
     } else if (n == "audio") {
         s.stroke = d("M3 9 H7 L12 5 V19 L7 15 H3 Z M16 9 C17.5 10.5 17.5 13.5 16 15 M19 6 C22 9 22 15 19 18");
+    } else if (n == "body") {
+        circle(s.thin, 12, 12, 10); s.stroke = d("M7 18 V9 M11 18 V5 M15 18 V11 M18.5 18 V14");
+    // ---- preset family sigils
+    } else if (n == "fam_undertow") {
+        s.stroke = d("M2 13 C5 7 9 7 12 13 C15 19 19 19 22 13"); s.thin = d("M2 21.5 H22 M2 4 H22");
+    } else if (n == "fam_spire") {
+        s.stroke = d("M12 2 L16 22 H8 Z"); s.thin = d("M12 8 V22 M4 22 H20");
+    } else if (n == "fam_filament") {
+        s.thin = d("M2 5 H22 M2 19 H22"); s.stroke = d("M2 12 L9 7.5 L22 12"); circle(s.fill, 9, 7.5f, 1.6f);
+    } else if (n == "fam_hollow") {
+        circle(s.stroke, 12, 12, 9.5f); circle(s.thin, 12, 12, 5.5f); circle(s.fill, 12, 12, 1.8f);
+    } else if (n == "fam_sprite") {
+        s.stroke = d("M2 21 Q6 3 10 21 Q13 9 16 21 Q18 14 20 21"); circle(s.fill, 21, 16.5f, 1.8f);
+    } else if (n == "fam_atelier") {
+        s.stroke = d("M4 21 V3 M9 21 V10 M14 21 V14 M19 21 V16.5"); s.thin = d("M2 21.5 H22");
+    } else if (n == "fam_corona") {
+        circle(s.stroke, 12, 12, 5); s.thin = d("M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7.1 7.1 M16.9 16.9 L19.1 19.1 M4.9 19.1 L7.1 16.9 M16.9 7.1 L19.1 4.9");
+    } else if (n == "fam_signal") {
+        s.stroke = d("M6 17 C6 9 8 4.5 12 4.5 C16 4.5 18 9 18 17 Z M3.5 17 H20.5"); circle(s.fill, 12, 20.5f, 1.8f);
+    } else if (n == "fam_bloom") {
+        juce::Path petal; petal.addEllipse(9.5f, 3, 5, 9);
+        for (int i = 0; i < 5; ++i) s.stroke.addPath(petal, juce::AffineTransform::rotation(i * 1.2566f, 12, 12));
+        circle(s.fill, 12, 12, 1.8f);
+    } else if (n == "fam_mycel") {
+        s.stroke = d("M12 22 V13 L6 6 M12 13 L18 7 M12 17 L7 14 M12 17 L18 13");
+        circle(s.fill, 6, 6, 1.6f); circle(s.fill, 18, 7, 1.6f); circle(s.fillDim, 7, 14, 1.3f); circle(s.fillDim, 18, 13, 1.3f);
+    } else if (n == "fam_ether") {
+        s.thin = d("M2 17 C6 14 9 20 13 17 S20 14 22 16 M3 21 C7 19 11 22 15 20 S20 19 22 20");
+        s.fill = d("M12 2 L13.4 7.6 L19 9 L13.4 10.4 L12 16 L10.6 10.4 L5 9 L10.6 7.6 Z");
+    } else if (n == "fam_tide") {
+        s.stroke = d("M2 9 C6 5 10 13 14 9 S20 5 22 8 M2 16 C6 12 10 20 14 16 S20 12 22 15");
+    } else if (n == "fam_relic") {
+        s.thin = d("M4 3 H20 V21 H4 Z"); s.stroke = d("M10 3 L12.5 9 L9 13 L13 21 M12.5 9 L17 11");
+    } else if (n == "fam_lattice") {
+        cells({ { 10, 2 }, { 6, 8 }, { 10, 8 }, { 14, 8 }, { 2, 14 }, { 6, 14 }, { 14, 14 }, { 18, 20 }, { 2, 20 }, { 10, 20 } });
+    } else if (n == "fam_pulse") {
+        s.stroke = d("M2 19 V7 H6 V19 M10 19 V11 H14 V19 M18 19 V7 H22 V19"); s.thin = d("M1 19.5 H23");
     } else if (n == "left") {
         s.stroke = d("M15 5 L8 12 L15 19");
     } else if (n == "right") {

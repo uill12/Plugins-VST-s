@@ -400,6 +400,24 @@ public:
             if (i == 0) p.startNewSubPath(pt); else p.lineTo(pt);
         }
         drawCurve(g, r, p, col::value);
+        // body resonator: its modes for a C3 note, as ticks rising from the floor
+        const int body = (int)rawParam(proc, "body_type");
+        if (body > 0 && rawParam(proc, "body_mix") > 0.001f) {
+            static const char* names[7] = { "", "Wood", "String", "Tube", "Glass", "Metal", "Box" };
+            const auto& m = kz::bodyModel(body);
+            const float kt = rawParam(proc, "body_keytrack"), tune = rawParam(proc, "body_tune");
+            const float f0 = kz::noteToHz(60.f - 12.f * kt + tune), mix = rawParam(proc, "body_mix");
+            for (int k = 0; k < 8; ++k) {
+                const float f = f0 * m.ratio[k];
+                if (f < 20.f || f > 20000.f) continue;
+                const float bx = r.getX() + xOf(f) * r.getWidth();
+                const float bh = r.getHeight() * 0.45f * m.amp[k] * (0.4f + 0.6f * mix);
+                g.setColour(col::value.withAlpha(0.5f)); g.fillRect(bx - 0.75f, r.getBottom() - bh, 1.5f, bh);
+                g.fillEllipse(bx - 2.f, r.getBottom() - bh - 2.f, 4.f, 4.f);
+            }
+            g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
+            g.drawText(juce::String("Body ") + names[body], r.reduced(6, 4), juce::Justification::topLeft);
+        }
         g.setColour(col::ether.withAlpha(0.8f)); g.drawVerticalLine((int)cx, r.getY(), r.getBottom());
         handle(g, point(), hot);
     }

@@ -6,6 +6,7 @@
 #include "Cores.h"
 #include "Wolfram.h"
 #include "Fx.h"
+#include "Body.h"
 #include "Modulation.h"
 #include <atomic>
 #include <vector>
@@ -31,6 +32,7 @@ struct Voice {
     Adsr amp, env1, env2;
     Lfo lfo[3];
     Svf vf[2][2];  // [stage][channel]
+    ModalBody body;
 
     float gPrev = 0, lPrev = 0, cPrev = 0;
     float follow[3] = {}, accAbs[3] = {};

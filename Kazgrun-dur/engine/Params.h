@@ -189,7 +189,15 @@ X(MACRO3, "macro3", "Macro 3", F, 0.f, 1.f, 0.f, 0.f, "%") \
 X(MACRO4, "macro4", "Macro 4", F, 0.f, 1.f, 0.f, 0.f, "%") \
 /* ---- Mod matrix amounts ---- */ \
 KZ_MM(X,1) KZ_MM(X,2) KZ_MM(X,3) KZ_MM(X,4) KZ_MM(X,5) KZ_MM(X,6) KZ_MM(X,7) KZ_MM(X,8) \
-KZ_MM(X,9) KZ_MM(X,10) KZ_MM(X,11) KZ_MM(X,12) KZ_MM(X,13) KZ_MM(X,14) KZ_MM(X,15) KZ_MM(X,16)
+KZ_MM(X,9) KZ_MM(X,10) KZ_MM(X,11) KZ_MM(X,12) KZ_MM(X,13) KZ_MM(X,14) KZ_MM(X,15) KZ_MM(X,16) \
+/* ---- Body (modal resonator after the voice filter), added v0.3 ---- */ \
+X(BODY_TYPE,     "body_type",     "Body", C, 0.f, 6.f, 0.f, 0.f, "Off|Wood|String|Tube|Glass|Metal|Box") \
+X(BODY_MIX,      "body_mix",      "Body mix", F, 0.f, 1.f, 0.5f, 0.f, "%") \
+X(BODY_TUNE,     "body_tune",     "Body tune", F, -24.f, 24.f, 0.f, 0.f, "st") \
+X(BODY_DECAY,    "body_decay",    "Body decay", F, 0.02f, 10.f, 0.8f, 0.6f, "s") \
+X(BODY_TONE,     "body_tone",     "Body tone", F, 0.f, 1.f, 0.5f, 0.f, "%") \
+X(BODY_PICK,     "body_pick",     "Body pick", F, 0.f, 1.f, 0.4f, 0.f, "%") \
+X(BODY_KEYTRACK, "body_keytrack", "Body keytrack", F, 0.f, 1.f, 1.f, 0.f, "%")
 
 #define KZ_LFO(X, n) \
 X(LFO##n##_SHAPE,  "lfo" #n "_shape",  "LFO " #n " shape", C, 0.f, 5.f, 0.f, 0.f, "Sine|Triangle|Saw|Square|Sample and hold|Smooth random") \

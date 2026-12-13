@@ -41,10 +41,11 @@ public:
     kz::Engine engine;
 
     // factory presets: overrides applied on top of every default
-    // name is two lower-case words; family is one of the 8 families; tags are
+    // name is two lower-case words; family is one of the 18 families; tags are
     // character words (dark, bright, moving, static, rhythmic) separated by spaces
     struct Preset { const char* name; const char* family; const char* tags; std::vector<std::pair<const char*, float>> values; };
     static const juce::StringArray& families();
+    static juce::String familyKind(const juce::String& family);
     static const std::vector<Preset>& presets();
     void loadPreset(int index);
     int currentPreset = 0;

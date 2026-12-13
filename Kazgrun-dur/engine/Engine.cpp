@@ -182,10 +182,12 @@ void Engine::startVoice(Voice& v, int note, float vel, bool retrigger) {
         if (fresh) {
             v.gold.reset(0); v.lapis.reset(rng); v.carn.reset(rng);
             for (auto& st : v.vf) for (auto& f : st) f.reset();
+            v.body.reset(); v.body.rng.seed(rng.next());
             v.gPrev = v.lPrev = v.cPrev = 0; v.ampPrev = 0;
             for (int k = 0; k < 3; ++k) v.follow[k] = 0;
         }
         v.amp.gate(true); v.env1.gate(true); v.env2.gate(true);
+        if ((int)cur[P_BODY_TYPE] > 0) v.body.strike(cur[P_BODY_PICK] * (0.35f + 0.65f * vel), cur[P_BODY_TONE], (float)sr);
         for (int k = 0; k < 3; ++k) {
             const int base = P_LFO1_SHAPE + k * (P_LFO2_SHAPE - P_LFO1_SHAPE);
             if (cur[base + 6] > 0.5f || fresh) v.lfo[k].retrigger();   // LFOn_RETRIG
@@ -559,6 +561,13 @@ void Engine::computeVoice(Voice& v, float dt) {
             for (int ch = 0; ch < 2; ++ch)
                 v.vf[st][ch].set(cut, v.vf24 ? res * (st == 0 ? 0.3f : 1.f) : res, (float)sr);
     }
+    // ---- body (keytracked modal resonator; Box keeps fixed formants at low keytrack)
+    {
+        const int type = (int)cur[P_BODY_TYPE];
+        const float bodyKey = 60.f + (notePitch - 60.f) * clampf(P[P_BODY_KEYTRACK], 0, 1) + P[P_BODY_TUNE];
+        v.body.set(type, noteToHz(bodyKey), P[P_BODY_DECAY], clampf(P[P_BODY_TONE], 0, 1), clampf(P[P_BODY_MIX], 0, 1), (float)sr);
+        v.body.flush();
+    }
     // ---- output gain and pan
     v.velGain = lerp(1.f, v.velocity, cur[P_ENV_AMP_VEL]);
     const float pan = 0.5f + 0.5f * P[D_PAN];
@@ -640,6 +649,7 @@ void Engine::renderVoice(Voice& v, float* L, float* R, int n) {
             if (v.vfLadder) { xl = fastTanh(xl * 1.2f); xr = fastTanh(xr * 1.2f); }
             xl = v.vf[1][0].process(xl, v.vfMode); xr = v.vf[1][1].process(xr, v.vfMode);
         }
+        v.body.process(xl, xr);
         xl += bl; xr += br;
 
         ampv += ampStep;

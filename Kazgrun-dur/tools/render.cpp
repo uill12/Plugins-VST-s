@@ -122,8 +122,20 @@ int main(int argc, char** argv) {
         e->setParam(P_CARN_SOURCE, 2);
         e->setParam(P_FORGE_ON, 1); e->setParam(P_CHOIR_ON, 1); e->setParam(P_ECHO_ON, 1); e->setParam(P_HALL_SHIMMER, 0.5f);
         e->setParam(P_GOLD_FEEDBACK, 1.f); e->setParam(P_LAPIS_FLT_RES, 1.f); e->setParam(P_VF_RES, 1.f); e->setParam(P_VF_LADDER, 1);
+        e->setParam(P_BODY_TYPE, 5); e->setParam(P_BODY_MIX, 1.f); e->setParam(P_BODY_DECAY, 10.f); e->setParam(P_BODY_TONE, 1.f); e->setParam(P_BODY_PICK, 1.f);
         std::vector<Ev> ev; add(ev, chord({36, 40, 43, 47, 48, 52, 55, 59, 60, 64, 67, 71, 72, 76, 79, 83}, 0.0, 8.0));
-        render("05_stress_16_voices", *e, ev, 9.0, sr, out); delete e;
+        render("05_stress_16_voices_body", *e, ev, 9.0, sr, out); delete e;
+    }
+    { // 6: every body type at extreme settings across the whole keyboard
+        for (int type = 1; type <= 6; ++type) {
+            Engine* e = fresh();
+            e->setParam(P_BODY_TYPE, (float)type); e->setParam(P_BODY_MIX, 1.f); e->setParam(P_BODY_DECAY, 10.f);
+            e->setParam(P_BODY_TONE, type % 2 ? 1.f : 0.f); e->setParam(P_BODY_PICK, 1.f); e->setParam(P_BODY_TUNE, type % 2 ? 24.f : -24.f);
+            e->setParam(P_LAPIS_NOISE, 1.f); e->setParam(P_VF_CUTOFF, 20000.f); e->setParam(P_ENV_AMP_D, 2.f);
+            std::vector<Ev> ev;
+            for (int n = 0; n < 128; n += 9) add(ev, chord({ n }, n / 128.0 * 4.0, n / 128.0 * 4.0 + 0.4, 1.f));
+            render(("06_body_extreme_" + std::to_string(type)).c_str(), *e, ev, 6.0, sr, out); delete e;
+        }
     }
     return 0;
 }
