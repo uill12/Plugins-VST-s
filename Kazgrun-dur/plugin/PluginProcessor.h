@@ -4,6 +4,7 @@
 #include <array>
 #include <vector>
 #include <map>
+#include <atomic>
 
 class KazgrunProcessor : public juce::AudioProcessor {
 public:
@@ -51,6 +52,7 @@ public:
     int currentPreset = 0;
 
     // editor-only state, kept with the plugin state
+    std::atomic<int> midiNotesIn { 0 };   // note-ons received, for the MIDI activity lamp
     float uiScale = 1.f;          // 0.75 .. 2.0, 1.0 = 1440 x 900
     bool reduceMotion = false;
     juce::StringArray favourites; // preset names

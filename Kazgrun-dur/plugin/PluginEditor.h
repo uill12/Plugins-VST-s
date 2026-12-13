@@ -131,4 +131,5 @@ private:
     kzui::Content content;
     juce::TooltipWindow tooltips { this, 600 };
     int frame = 0;
+    bool iconSet = false;
 };

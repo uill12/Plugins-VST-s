@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KazgrunDur VERSION 0.3.0 LANGUAGES C CXX)
+project(KazgrunDur VERSION 0.3.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,7 +48,7 @@ if(KZ_BUILD_PLUGIN)
     endif()
 
     juce_add_binary_data(KazgrunFonts SOURCES
-        plugin/fonts/Cinzel-SemiBold.ttf plugin/fonts/Inter-Medium.ttf plugin/fonts/JetBrainsMono-Medium.ttf)
+        plugin/fonts/Cinzel-SemiBold.ttf plugin/fonts/Inter-Medium.ttf plugin/fonts/JetBrainsMono-Medium.ttf plugin/icon/icon-256.png)
     set_target_properties(KazgrunFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     target_sources(KazgrunDur PRIVATE plugin/PluginProcessor.cpp plugin/PluginEditor.cpp)

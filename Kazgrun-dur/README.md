@@ -65,7 +65,9 @@ blurred copy of the page, never over the XY orb), ether (#8FF0E0) only for modul
 
 The standalone app has an Audio & MIDI pop-up (speaker button in the header): driver type
 (Windows Audio, DirectSound, ASIO), output device, sample rate, buffer size and the MIDI
-controllers to listen to. ASIO is compiled in when CMake gets `-DKZ_ASIO_SDK=<path>` pointing
+controllers to listen to. At start the app switches on every MIDI input when none is on yet, and
+switches on any controller plugged in later; the MIDI lamp under the output meter lights on each
+incoming note. ASIO is compiled in when CMake gets `-DKZ_ASIO_SDK=<path>` pointing
 at the Steinberg ASIO SDK; the Windows workflow downloads the SDK at build time. Steinberg
 offers the ASIO SDK under GPLv3 or a proprietary licence: a binary built with it under GPLv3
 must be distributed under GPLv3 terms. The installer adds a desktop shortcut (optional) and a

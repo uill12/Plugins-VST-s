@@ -368,9 +368,24 @@ public:
         x -= 48;
         place(mode, mode.preferredWidth(), 30);
     }
-    void tick() { meter.setLevel(proc.engine.outputPeak.load(std::memory_order_relaxed)); meter.repaint(); }
+    void tick() {
+        meter.setLevel(proc.engine.outputPeak.load(std::memory_order_relaxed)); meter.repaint();
+        const int notes = proc.midiNotesIn.load(std::memory_order_relaxed);
+        if (notes != lastNotes) { lastNotes = notes; lamp = 1.f; } else lamp = juce::jmax(0.f, lamp - 0.12f);
+        repaint(midiLampArea().expanded(4).toNearestInt());
+    }
+    // MIDI activity lamp under the master meter: lights on every incoming note
+    juce::Rectangle<float> midiLampArea() const { return { (float)meter.getX() - 2.f, (float)meter.getBottom() + 3.f, (float)meter.getWidth() + 4.f, 10.f }; }
+    void paintOverChildren(juce::Graphics& g) override {
+        const auto r = midiLampArea();
+        const auto dotR = juce::Rectangle<float>(r.getX(), r.getY() + 2.f, 6.f, 6.f);
+        g.setColour(lamp > 0.f ? col::value.withAlpha(0.35f + 0.65f * lamp) : col::graphEdge); g.fillEllipse(dotR);
+        g.setColour(lamp > 0.f ? col::text : col::muted); g.setFont(Fonts::get().value(8.5f));
+        g.drawText("MIDI", r.withTrimmedLeft(9.f), juce::Justification::centredLeft);
+    }
     void slow() { preset.repaint(); matrix.repaint(); master.repaint(); }
 private:
+    int lastNotes = 0; float lamp = 0;
     KazgrunProcessor& proc;
     Content& content;
     PresetBar preset;
@@ -1213,4 +1228,33 @@ void KazgrunEditor::resized() {
     proc.uiScale = juce::jlimit(0.75f, 2.f, getWidth() / 1440.f);
 }
 
-void KazgrunEditor::timerCallback() { content.tick(++frame); }
+// Standalone app: the Windows build does not open MIDI inputs by itself, so
+// every input is switched on at start when none is on yet, and any controller
+// plugged in later is switched on when it appears. The window gets the app icon.
+static void standaloneHousekeeping(juce::Component& editor, bool& iconSet) {
+    auto* dm = kzui::standaloneDevices();
+    if (dm == nullptr) return;
+    static bool started = false;
+    static juce::Array<juce::MidiDeviceInfo> known;
+    const auto now = juce::MidiInput::getAvailableDevices();
+    if (!started) {
+        started = true;
+        bool any = false;
+        for (auto& d : now) any = any || dm->isMidiInputDeviceEnabled(d.identifier);
+        if (!any) for (auto& d : now) dm->setMidiInputDeviceEnabled(d.identifier, true);
+        known = now;
+    } else if (now != known) {
+        for (auto& d : now) if (!known.contains(d)) dm->setMidiInputDeviceEnabled(d.identifier, true);
+        known = now;
+    }
+    if (!iconSet)
+        if (auto* peer = editor.getPeer()) {
+            peer->setIcon(juce::ImageCache::getFromMemory(BinaryData::icon256_png, BinaryData::icon256_pngSize));
+            iconSet = true;
+        }
+}
+
+void KazgrunEditor::timerCallback() {
+    content.tick(++frame);
+    if (frame == 3 || frame % 30 == 0) standaloneHousekeeping(*this, iconSet);
+}

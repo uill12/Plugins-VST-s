@@ -96,7 +96,7 @@ void KazgrunProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 void KazgrunProcessor::handleMidi(const juce::MidiMessage& m) {
-    if (m.isNoteOn()) engine.noteOn(m.getNoteNumber(), m.getFloatVelocity());
+    if (m.isNoteOn()) { engine.noteOn(m.getNoteNumber(), m.getFloatVelocity()); midiNotesIn.fetch_add(1, std::memory_order_relaxed); }
     else if (m.isNoteOff()) engine.noteOff(m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isPitchWheel()) engine.pitchBend((m.getPitchWheelValue() - 8192) / 8192.f);
     else if (m.isControllerOfType(1)) engine.modWheel(m.getControllerValue() / 127.f);

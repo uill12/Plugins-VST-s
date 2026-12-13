@@ -32,6 +32,13 @@ jobs:
         run: |
           mkdir demo
           build\Release\kz_render.exe demo
+      - name: Check the app icon is embedded
+        shell: pwsh
+        run: |
+          $rc = Get-ChildItem build -Recurse -Filter "*_resources.rc" | Select-Object -First 1
+          if (-not $rc) { throw "no resources .rc file was generated" }
+          Get-Content $rc.FullName | Select-String "ICON"
+          if (-not (Select-String -Path $rc.FullName -Pattern "ICON")) { throw "the app icon is missing from the exe resources" }
       - name: Build installer
         run: |
           choco install innosetup --no-progress -y
