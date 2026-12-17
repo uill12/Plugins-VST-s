@@ -14,6 +14,8 @@ Engine::Engine() {
     }
     for (auto& a : orbLevel) a.store(0.f);
     for (auto& u : wolframRows) for (auto& r : u) r.store(0);
+    for (auto& r : toneRows) r.store(0);
+    for (auto& w : toneWave) w.store(0.f);
     for (auto& u : laneRows) for (auto& r : u) r.store(0);
     for (auto& r : laneRule) r.store(30);
     for (auto& m : modView) m.store(0.f);
@@ -191,6 +193,10 @@ void Engine::startVoice(Voice& v, int note, float vel, bool retrigger) {
             v.gPrev = v.lPrev = v.cPrev = 0; v.ampPrev = 0;
             for (int k = 0; k < 3; ++k) v.follow[k] = 0;
         }
+        v.rt.rng.seed((uint32_t)(0x9E3779B9u * (uint32_t)(ageCounter + 1) ^ (uint32_t)note));   // own seed: leaves the engine rng untouched
+        v.rt.width = std::clamp((int)cur[P_RT_WIDTH], 8, 32);
+        v.rt.seed((int)cur[P_RT_SEED], note, vel);
+        v.rt.sinceBuild = 1e9f;
         v.amp.gate(true); v.env1.gate(true); v.env2.gate(true);
         if ((int)cur[P_BODY_TYPE] > 0) v.body.strike(cur[P_BODY_PICK] * (0.35f + 0.65f * vel), cur[P_BODY_TONE], (float)sr);
         for (int k = 0; k < 3; ++k) {
@@ -303,6 +309,7 @@ void Engine::scheduleRepeats(int note, float vel) {
     const int rule = (int)cur[P_RPT_RULE];
     // the lane is (re)seeded by the played note, then steps once per hit
     RuleLane& lane = lanes[1];
+    lane.u.tap = (int)cur[P_RPT_RULE_CELL] & 15;
     lane.start(rule, (int)cur[P_RPT_RULE_SEED], note, vel);
     RuleLane::Hit hit[16];
     hit[0] = lane.read(); pushLaneRow(1);
@@ -420,6 +427,7 @@ void Engine::arpTick(double b0, double b1) {
         if (mode != 3) std::sort(sorted, sorted + heldCount);
         // the arp's rule lane: seeded when a phrase starts, one generation per step
         const int rule = (int)cur[P_ARP_RULE];
+        lanes[0].u.tap = (int)cur[P_ARP_RULE_CELL] & 15;
         if (arpFresh) { lanes[0].start(rule, (int)cur[P_ARP_RULE_SEED], sorted[0], arpVel); arpHit = lanes[0].read(); arpFresh = false; }
         else arpHit = lanes[0].next(rule);
         pushLaneRow(0);
@@ -586,6 +594,22 @@ void Engine::computeVoice(Voice& v, float dt) {
         if (cur[P_CA_SIEVE_ROOT] > 0.5f) v.sieve.target[0] = 1.f;
         v.sieve.set(f0 * std::exp2(cur[P_CA_SIEVE_OCT]), cur[P_CA_SIEVE_RES], (float)sr);   // octave: match an oscillator set below the note
         v.sieve.glide(1.f - std::exp(-dt / std::max(0.001f, cur[P_CA_SIEVE_GLIDE])));
+    }
+
+    // ---- rule tone: the voice's own automaton, its row as waveform or spectrum
+    {
+        const float aG = clampf(P[P_RT_GOLD], 0.f, 1.f), aL = clampf(P[P_RT_LAPIS], 0.f, 1.f), aC = clampf(P[P_RT_CARN], 0.f, 1.f);
+        RuleTone& rt = v.rt;
+        if (aG + aL + aC > 0.0005f) {
+            rt.rule = (int)cur[P_RT_RULE] & 255; rt.mode = (int)cur[P_RT_MODE]; rt.tilt = P[P_RT_TILT];
+            const int w = std::clamp((int)cur[P_RT_WIDTH], 8, 32);
+            if (w != rt.width) { rt.width = w; rt.cells &= rt.mask(); if (!rt.cells) rt.cells = 1u << (w / 2); }
+            if (rt.sinceBuild > 1e8f) rt.build(f0, (float)sr);
+            rt.tick(dt, f0, (float)sr, std::max(1.f, P[P_RT_STEP]), cur[P_RT_MORPH]);
+        }
+        v.gold.rt = &rt; v.gold.rtAmt = aG;
+        v.lapis.rt = &rt; v.lapis.rtAmt = aL;
+        v.carn.rt = &rt; v.carn.rtAmt = aC;
     }
 
     // ---- Gold
@@ -859,22 +883,31 @@ void Engine::process(float* outL, float* outR, int numSamples) {
         }
         const float master = dbToGain(cur[P_MASTER_GAIN]) * 0.35f;
         for (int i = 0; i < n; ++i) { L[i] *= master; R[i] *= master; }
-        // cell gate: the chosen unit's tap cell opens and closes the output; with Stereo
-        // the right side follows the next cell, so the rhythm moves across the field
-        const float gd = cur[P_CA_GATE];
-        if (gd > 0.0005f) {
+        // cell gate: the chosen unit's tap cell opens and closes the output. Stereo is
+        // automatic: the right side leans halfway toward the next cell, so the chop
+        // moves across the field whenever neighbouring cells differ. Filter also
+        // closes a low-pass on dead cells.
+        const float gd = cur[P_CA_GATE], gf = cur[P_CA_GATE_FILTER];
+        if (gd > 0.0005f || gf > 0.0005f) {
             const WolframUnit& u = ca[(int)cur[P_CA_GATE_UNIT] & 1];
             const float cl = (float)((u.cells >> (u.tap % u.width)) & 1ull);
             const float cn = (float)((u.cells >> ((u.tap + 1) % u.width)) & 1ull);
-            const float cr = cl + cur[P_CA_GATE_STEREO] * (cn - cl);
-            const float tl = 1.f - gd * (1.f - cl), tr = 1.f - gd * (1.f - cr);
+            const float cr = cl + 0.5f * (cn - cl);
             const float sh = cur[P_CA_GATE_SHAPE];
             const float c = 1.f - std::exp(-1.f / ((0.0007f + sh * sh * 0.12f) * (float)sr));
             for (int i = 0; i < n; ++i) {
-                cellGateL += c * (tl - cellGateL); cellGateR += c * (tr - cellGateR);
-                L[i] *= cellGateL; R[i] *= cellGateR;
+                cellGateL += c * (cl - cellGateL); cellGateR += c * (cr - cellGateR);
+                float l = L[i], r = R[i];
+                if (gf > 0.0005f) {
+                    if ((i & 15) == 0) {
+                        gateFiltL.set(18000.f * std::exp2(-8.f * gf * (1.f - cellGateL)), 0.35f * gf, (float)sr);
+                        gateFiltR.set(18000.f * std::exp2(-8.f * gf * (1.f - cellGateR)), 0.35f * gf, (float)sr);
+                    }
+                    l = gateFiltL.process(l, 0); r = gateFiltR.process(r, 0);
+                }
+                L[i] = l * (1.f - gd * (1.f - cellGateL)); R[i] = r * (1.f - gd * (1.f - cellGateR));
             }
-        } else { cellGateL = cellGateR = 1.f; }
+        } else { cellGateL = cellGateR = 1.f; gateFiltL.reset(); gateFiltR.reset(); }
         runFx(L, R, n);
         done += n;
     }
@@ -886,6 +919,11 @@ void Engine::process(float* outL, float* outR, int numSamples) {
     const Voice* newest = nullptr;
     for (auto& v : voices) if (v.active() && (!newest || v.age > newest->age)) newest = &v;
     for (int d = 0; d < NUM_DESTS; ++d) modView[d].store(newest ? newest->modView[d] : 0.f, std::memory_order_relaxed);
+    if (newest) {
+        for (int i = 0; i < 16; ++i) toneRows[i].store(newest->rt.rows[i], std::memory_order_relaxed);
+        for (int i = 0; i < 64; ++i) toneWave[i].store(newest->rt.read(i / 64.f), std::memory_order_relaxed);
+        toneWidth.store(newest->rt.width, std::memory_order_relaxed);
+    }
     for (int i = 0; i < kGrainView; ++i) {
         float gx = -1.f, gy = 0.f, gp = 0.5f;
         if (newest) {

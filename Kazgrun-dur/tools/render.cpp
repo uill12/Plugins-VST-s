@@ -178,9 +178,28 @@ int main(int argc, char** argv) {
         render("09_sieve_16_voices", *e, ev, 6.0, sr, out); delete e;
         e = fresh();
         e->setParam(P_MIX_X, 0.f); e->setParam(P_MIX_Y, 0.f);
-        e->setParam(P_CA_GATE, 1.f); e->setParam(P_CA2_RULE, 30); e->setParam(P_CA2_CLOCK, 2); e->setParam(P_CA_GATE_STEREO, 1.f);
+        e->setParam(P_CA_GATE, 1.f); e->setParam(P_CA2_RULE, 30); e->setParam(P_CA2_CLOCK, 2); e->setParam(P_CA_GATE_FILTER, 0.7f);
         std::vector<Ev> ev2; add(ev2, chord({48, 55, 60}, 0.0, 4.0));
         render("09_cell_gate", *e, ev2, 5.0, sr, out); delete e;
+    }
+    { // 10: rule tone: each core played by the voice's own automaton; 16 voices for CPU
+        static const int rules[4] = { 30, 90, 110, 4 };
+        for (int k = 0; k < 4; ++k) {
+            for (int core = 0; core < 3; ++core) {
+                Engine* e = fresh();
+                // corners of the triangle: gold top, lapis left, carnelian right
+                e->setParam(P_MIX_Y, core == 0 ? 1.f : 0.f); e->setParam(P_MIX_X, core == 2 ? 1.f : core == 0 ? 0.5f : 0.f);
+                e->setParam(P_RT_RULE, (float)rules[k]); e->setParam(P_RT_STEP, 24.f); e->setParam(P_RT_MODE, (float)(k & 1));
+                e->setParam(core == 0 ? P_RT_GOLD : core == 1 ? P_RT_LAPIS : P_RT_CARN, 1.f);
+                std::vector<Ev> ev; add(ev, chord({45}, 0.0, 1.8)); add(ev, chord({52, 57}, 2.0, 3.8));
+                render(("10_tone_r" + std::to_string(rules[k]) + "_core" + std::to_string(core)).c_str(), *e, ev, 4.5, sr, out); delete e;
+            }
+        }
+        Engine* e = fresh();
+        e->setParam(P_MIX_X, 0.33f); e->setParam(P_MIX_Y, 0.33f); e->setParam(P_LAPIS_UNISON, 3);
+        e->setParam(P_RT_RULE, 110); e->setParam(P_RT_STEP, 2.f); e->setParam(P_RT_GOLD, 1); e->setParam(P_RT_LAPIS, 1); e->setParam(P_RT_CARN, 1);
+        std::vector<Ev> ev; add(ev, chord({36, 40, 43, 47, 48, 52, 55, 59, 60, 64, 67, 71, 72, 76, 79, 83}, 0.0, 5.0));
+        render("10_tone_16_voices", *e, ev, 6.0, sr, out); delete e;
     }
     return 0;
 }

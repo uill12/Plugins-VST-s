@@ -64,64 +64,105 @@ public:
         paths[3] = bow(corner[1], corner[2], -14.f); srcCore[3] = 1;
         paths[5] = bow(corner[2], corner[1], 12.f);  srcCore[5] = 2;
         for (int e = 0; e < 6; ++e) badge[e] = paths[e].getPointAlongPath(paths[e].getLength() * 0.5f);
+        lattice = juce::Image();
     }
 
+    // A New Kind of Science drawing: the mixing triangle is a Pascal-mod-2 (rule 90)
+    // lattice tinted by the core mix at each cell; the disc shows the living
+    // automaton as rings (newest outside); the cores are rule tablets; the edges
+    // are chains of cells that light up from their source core.
     void paint(juce::Graphics& g) override {
         static const char* edgeIds[6] = { "edge_g2l", "edge_g2c", "edge_l2g", "edge_l2c", "edge_c2g", "edge_c2l" };
         g.setColour(col::muted); g.setFont(Fonts::get().label(11.f));
-        g.drawText(juce::String::fromUTF8("XY weight orb \xc2\xb7 drag the light"), 4, 0, 260, 16, juce::Justification::centredLeft);
+        g.drawText(juce::String::fromUTF8("Core mix \xc2\xb7 drag the cell"), 4, 0, 260, 16, juce::Justification::centredLeft);
 
+        // edges: cells along each path
         for (int e = 0; e < 6; ++e) {
             const float amt = rawParam(proc, juce::String(edgeIds[e]) + "_amt");
             const auto& p = paths[e];
-            g.setColour(juce::Colour(0xff050403)); g.strokePath(p, juce::PathStrokeType(7.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour(col::border.withAlpha(0.7f)); g.strokePath(p, juce::PathStrokeType(1.f));
-            if (amt > 0.001f) {
-                juce::Path glow; const float L = p.getLength() * amt;
-                glow.startNewSubPath(p.getPointAlongPath(0));
-                for (float d = 4.f; d < L; d += 4.f) glow.lineTo(p.getPointAlongPath(d));
-                glow.lineTo(p.getPointAlongPath(L));
-                const auto c = col::core(srcCore[e]);
-                g.setColour(c.withAlpha(0.22f)); g.strokePath(glow, juce::PathStrokeType(9.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-                g.setColour(c.brighter(0.3f)); g.strokePath(glow, juce::PathStrokeType(2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const float len = p.getLength();
+            const auto c = col::core(srcCore[e]);
+            for (float d = 6.f; d < len - 6.f; d += 7.f) {
+                const auto q = p.getPointAlongPath(d);
+                const bool lit = d / len <= amt;
+                const auto cell = juce::Rectangle<float>(q.x - 2.5f, q.y - 2.5f, 5.f, 5.f);
+                if (lit) { g.setColour(c.withAlpha(0.25f)); g.fillRect(cell.expanded(2.f)); }
+                g.setColour(lit ? c.brighter(0.2f) : col::graphEdge.brighter(0.15f)); g.fillRect(cell);
             }
         }
         for (int e = 0; e < 6; ++e) {   // mode badges: Feed / Mod / Ring sigils in the source core colour
             const int mode = (int)rawParam(proc, juce::String(edgeIds[e]) + "_mode");
             const auto b = badge[e];
             const auto c = col::core(srcCore[e]);
-            g.setColour(juce::Colour(0xff0d0a06)); g.fillEllipse(b.x - 11, b.y - 11, 22, 22);
-            g.setColour(c); g.drawEllipse(b.x - 11, b.y - 11, 22, 22, 1.2f);
-            drawSigil(g, mode == 0 ? "feed" : mode == 1 ? "mod" : "ring", { b.x - 7, b.y - 7, 14, 14 }, c, 1.6f);
+            const auto br = juce::Rectangle<float>(b.x - 11, b.y - 11, 22, 22);
+            g.setColour(juce::Colours::black.withAlpha(0.5f)); g.fillRoundedRectangle(br.translated(0, 2), 4.f);
+            g.setGradientFill(juce::ColourGradient(col::field.brighter(0.25f), b.x, b.y - 11, col::graphBg, b.x, b.y + 11, false));
+            g.fillRoundedRectangle(br, 4.f);
+            g.setColour(c); g.drawRoundedRectangle(br, 4.f, 1.2f);
+            drawSigil(g, mode == 0 ? "feed" : mode == 1 ? "mod" : "ring", br.reduced(4.f), c, 1.6f);
         }
 
         float w[3]; weights(rawParam(proc, "mix_x"), rawParam(proc, "mix_y"), w);
         const juce::Colour tint = mixColour(w);
-        g.setColour(juce::Colours::black.withAlpha(0.45f));
-        g.fillEllipse(centre.x - R * 0.9f, centre.y + R * 1.05f, R * 1.8f, R * 0.2f);
-        drawClaws(g, centre, R);
         const float energy = reduceMotion ? 0.3f : juce::jlimit(0.f, 1.f, level[0] * w[0] + level[1] * w[1] + level[2] * w[2]);
-        drawGlassOrb(g, centre, R, tint, 0.2f + 0.55f * energy);
-        for (int i = 0; i < 3; ++i) {
-            g.setGradientFill(juce::ColourGradient(col::core(i).withAlpha(0.4f * w[i]), tri[i].x, tri[i].y,
-                                                   col::core(i).withAlpha(0.f), tri[i].x + R * 0.9f, tri[i].y, true));
-            g.fillEllipse(tri[i].x - R * 0.9f, tri[i].y - R * 0.9f, R * 1.8f, R * 1.8f);
+
+        // the disc: shadow, bevelled metal rim, dark well
+        g.setColour(juce::Colours::black.withAlpha(0.5f));
+        g.fillEllipse(centre.x - R - 6, centre.y - R + 4, (R + 6) * 2, (R + 6) * 2);
+        g.setGradientFill(juce::ColourGradient(col::silver.withAlpha(0.9f), centre.x - R, centre.y - R, col::bronze.darker(0.6f), centre.x + R, centre.y + R, false));
+        g.fillEllipse(centre.x - R - 6, centre.y - R - 6, (R + 6) * 2, (R + 6) * 2);
+        g.setGradientFill(juce::ColourGradient(col::bronze.darker(0.4f), centre.x - R, centre.y - R, col::value.withAlpha(0.8f), centre.x + R, centre.y + R, false));
+        g.fillEllipse(centre.x - R - 3, centre.y - R - 3, (R + 3) * 2, (R + 3) * 2);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff11130c), centre.x, centre.y - R, juce::Colour(0xff050604), centre.x, centre.y + R, false));
+        g.fillEllipse(centre.x - R, centre.y - R, R * 2, R * 2);
+
+        // the automaton as rings: rule tone when it plays, otherwise Wolfram unit 1
+        {
+            const bool tone = rawParam(proc, "rt_gold") + rawParam(proc, "rt_lapis") + rawParam(proc, "rt_carn") > 0.001f;
+            const int width = tone ? juce::jlimit(8, 32, proc.engine.toneWidth.load(std::memory_order_relaxed))
+                                   : juce::jlimit(8, 64, (int)rawParam(proc, "ca1_width"));
+            const float r0 = R * 0.30f, r1 = R * 0.97f, dr = (r1 - r0) / 16.f;
+            const float da = juce::MathConstants<float>::twoPi / width;
+            for (int ring = 0; ring < 16; ++ring) {
+                const uint64_t bits = tone ? (uint64_t)proc.engine.toneRows[15 - ring].load(std::memory_order_relaxed)
+                                           : proc.engine.wolframRows[0][15 - ring].load(std::memory_order_relaxed);
+                const float rin = r0 + ring * dr, rout = rin + dr - 1.f;
+                const float a = 0.08f + 0.026f * ring + 0.3f * energy;
+                for (int k = 0; k < width; ++k) {
+                    juce::Path seg;
+                    seg.addPieSegment(centre.x - rout, centre.y - rout, rout * 2, rout * 2, k * da + 0.02f, (k + 1) * da - 0.02f, rin / rout);
+                    const bool on = ((bits >> k) & 1ull) != 0;
+                    g.setColour(on ? tint.withAlpha(juce::jmin(1.f, a)) : col::graphEdge.withAlpha(0.35f));
+                    g.fillPath(seg);
+                }
+            }
+            g.setGradientFill(juce::ColourGradient(tint.withAlpha(0.25f + 0.4f * energy), centre.x, centre.y, tint.withAlpha(0.f), centre.x + r0, centre.y, true));
+            g.fillEllipse(centre.x - r0, centre.y - r0, r0 * 2, r0 * 2);
         }
+
+        // the mixing lattice over the disc, cached
+        if (lattice.isNull() || lattice.getWidth() != getWidth() || lattice.getHeight() != getHeight()) buildLattice();
+        g.drawImageAt(lattice, 0, 0);
+
         const auto light = pointFor(w);
         for (int i = 0; i < 3; ++i) {
-            g.setColour(col::text.withAlpha(0.25f + 0.5f * w[i]));
-            g.drawLine(juce::Line<float>(light, tri[i]), 1.f);
-            g.setColour(col::core(i).brighter(0.3f)); g.fillEllipse(tri[i].x - 3, tri[i].y - 3, 6, 6);
+            g.setColour(col::core(i).withAlpha(0.25f + 0.6f * w[i]));
+            const float dl = 1.f;
+            g.drawLine(juce::Line<float>(light, tri[i]), dl);
+            g.setColour(col::core(i).brighter(0.3f)); g.fillRect(tri[i].x - 3, tri[i].y - 3, 6.f, 6.f);
         }
-        g.setGradientFill(juce::ColourGradient(juce::Colours::white, light.x, light.y, tint.withAlpha(0.f), light.x + 24, light.y, true));
-        g.fillEllipse(light.x - 24, light.y - 24, 48, 48);
-        g.setColour(juce::Colours::white); g.fillEllipse(light.x - 6, light.y - 6, 12, 12);
-        g.setColour(col::value); g.drawEllipse(light.x - 6, light.y - 6, 12, 12, 1.2f);
+        // the mix point: a lit cell
+        g.setGradientFill(juce::ColourGradient(col::pointer.withAlpha(0.9f), light.x, light.y, tint.withAlpha(0.f), light.x + 26, light.y, true));
+        g.fillEllipse(light.x - 26, light.y - 26, 52, 52);
+        g.setColour(juce::Colours::black.withAlpha(0.6f)); g.fillRect(light.x - 7, light.y - 5, 14.f, 14.f);
+        g.setColour(col::pointer); g.fillRect(light.x - 7, light.y - 7, 14.f, 14.f);
+        g.setColour(col::value.darker(0.3f)); g.drawRect(light.x - 7, light.y - 7, 14.f, 14.f, 1.5f);
 
         static const char* names[3] = { "GOLD", "LAPIS", "CARNELIAN" };
         static const char* sig[3] = { "gold", "lapis", "carnelian" };
+        static const int coreRule[3] = { 90, 150, 30 };
         for (int i = 0; i < 3; ++i) {
-            drawGlassOrb(g, corner[i], 24.f, col::core(i), reduceMotion ? 0.4f : level[i]);
+            drawRuleTablet(g, corner[i], 25.f, col::core(i), coreRule[i], reduceMotion ? 0.4f : level[i]);
             juce::Rectangle<float> t;
             if (i == 0) t = { corner[i].x + 40, corner[i].y - 30, 160, 18 };
             else if (i == 1) t = { corner[i].x + 40, corner[i].y - 56, 160, 18 };
@@ -136,6 +177,62 @@ public:
             g.drawText(juce::String(juce::roundToInt(w[i] * 100)) + "%", t.translated(right ? 0.f : 22.f, 17), right ? juce::Justification::centredRight : juce::Justification::centredLeft);
         }
     }
+
+    // A core node: a bevelled tablet in the core's metal showing its rule from one cell.
+    static void drawRuleTablet(juce::Graphics& g, juce::Point<float> c, float r, juce::Colour tint, int rule, float light) {
+        const auto box = juce::Rectangle<float>(c.x - r, c.y - r, r * 2, r * 2);
+        g.setColour(tint.withAlpha(0.10f + 0.3f * light)); g.fillRoundedRectangle(box.expanded(10.f), 14.f);
+        g.setColour(juce::Colours::black.withAlpha(0.55f)); g.fillRoundedRectangle(box.translated(0, 3).expanded(2.f), 8.f);
+        g.setGradientFill(juce::ColourGradient(tint.brighter(0.5f), box.getX(), box.getY(), tint.darker(0.9f), box.getRight(), box.getBottom(), false));
+        g.fillRoundedRectangle(box.expanded(3.f), 8.f);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff15170f), box.getX(), box.getY(), juce::Colour(0xff060705), box.getX(), box.getBottom(), false));
+        g.fillRoundedRectangle(box, 6.f);
+        const int W = 11, H = 6;
+        const float cw = (r * 2 - 8) / W, ch = (r * 2 - 10) / H;
+        uint32_t row = 1u << (W / 2); const uint32_t m = (1u << W) - 1u;
+        for (int y = 0; y < H; ++y) {
+            for (int x = 0; x < W; ++x)
+                if ((row >> x) & 1u) {
+                    g.setColour(tint.withAlpha(0.45f + 0.55f * light));
+                    g.fillRect(box.getX() + 4 + x * cw + 0.5f, box.getY() + 5 + y * ch + 0.5f, cw - 1.f, ch - 1.f);
+                }
+            const uint32_t L = ((row << 1) | (row >> (W - 1))) & m, R2 = ((row >> 1) | (row << (W - 1))) & m; uint32_t n = 0;
+            for (int p = 0; p < 8; ++p) if (rule & (1 << p)) n |= ((p & 4) ? L : ~L) & ((p & 2) ? row : ~row) & ((p & 1) ? R2 : ~R2);
+            row = n & m;
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.18f)); g.drawHorizontalLine((int)box.getY() - 2, box.getX() + 4, box.getRight() - 4);
+    }
+
+private:
+    juce::Image lattice;
+    // Pascal's triangle mod 2 (rule 90 from one cell) on the mixing triangle; each
+    // cell is tinted by the core mix it stands for.
+    void buildLattice() {
+        lattice = juce::Image(juce::Image::ARGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
+        juce::Graphics g(lattice);
+        const int N = 32;
+        std::vector<int> rowv(1, 1);
+        for (int i = 0; i < N; ++i) {
+            for (int j = 0; j <= i; ++j) {
+                // barycentric weights of the cell centre
+                const float wg = 1.f - (i + 0.5f) / N, rest = 1.f - wg;
+                const float t = i == 0 ? 0.5f : (float)j / (float)i;
+                float ww[3] = { wg, rest * (1.f - t), rest * t };
+                const auto pos = tri[0] * ww[0] + tri[1] * ww[1] + tri[2] * ww[2];
+                const bool on = rowv[(size_t)j] & 1;
+                const float s = (tri[1].x - tri[2].x) / N * 0.36f;
+                g.setColour(mixColour(ww).withAlpha(on ? 0.42f : 0.08f));
+                juce::Path tr; tr.addTriangle(pos.x, pos.y - s, pos.x - s, pos.y + s * 0.8f, pos.x + s, pos.y + s * 0.8f);
+                g.fillPath(tr);
+            }
+            std::vector<int> nx(rowv.size() + 1, 0);
+            for (size_t j = 0; j < nx.size(); ++j) nx[j] = ((j < rowv.size() ? rowv[j] : 0) + (j > 0 ? rowv[j - 1] : 0)) & 1;
+            rowv = nx;
+        }
+        juce::Path edge; edge.addTriangle(tri[0], tri[1], tri[2]);
+        g.setColour(col::silver.withAlpha(0.35f)); g.strokePath(edge, juce::PathStrokeType(1.f));
+    }
+public:
 
     void mouseDown(const juce::MouseEvent& e) override {
         dragEdge = -1; draggingLight = false;
@@ -577,8 +674,9 @@ public:
         const float bw = r.getWidth() / 8.f;
         for (int i = 0; i < 8; ++i) {
             const uint32_t row = proc.engine.laneRows[0][7 - i].load(std::memory_order_relaxed);
-            auto bit = [row](int c) { return ((row >> c) & 1u) != 0; };
-            const bool live = bit(8), accent = bit(9), pitchBit = bit(7), longGate = bit(10);
+            const int cc = (int)rawParam(proc, "arp_rule_cell");
+            auto bit = [row, cc](int c) { return ((row >> ((cc + c + 16) % 16)) & 1u) != 0; };
+            const bool live = bit(0), accent = bit(1), pitchBit = bit(-1), longGate = bit(2);
             const float lvl = row == 0 ? (i * 37 % 7) / 7.f * 0.5f + 0.5f : (accent ? 1.f : 1.f - 0.6f * acc);
             const float h = r.getHeight() * 0.72f * (0.3f + 0.7f * lvl);
             const float gw = juce::jlimit(0.15f, 1.f, gate * (row == 0 ? 1.f : longGate ? 1.f + gateAmt : 1.f - 0.75f * gateAmt));
@@ -665,7 +763,7 @@ public:
     static constexpr int kCell = 6;
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, 7.f);
+        fillField(g, r, 7.f);
         g.setColour(col::border); g.drawRoundedRectangle(r, 7.f, 1.f);
         const float pw = kCell * 3.f, gap = (r.getWidth() - 8 * pw) / 9.f, y0 = r.getCentreY() - kCell - 1.5f;
         for (int i = 0; i < 8; ++i) {
@@ -713,16 +811,17 @@ public:
         drawGraphWell(g, getLocalBounds().toFloat(), 1, 1);
         const auto r = getLocalBounds().toFloat().reduced(5.f);
         const float cw = r.getWidth() / 16.f, ch = r.getHeight() / 16.f;
-        static const int cols[5] = { 8, 9, 7, 10, 11 };   // hit, accent, pitch, gate, echo
+        const int cc = (int)rawParam(proc, lane == 0 ? "arp_rule_cell" : "rpt_rule_cell");
+        static const int offs[5] = { 0, 1, -1, 2, 3 };   // hit, accent, pitch, gate, echo
         for (int k = 0; k < 5; ++k) {
             g.setColour((k == 0 ? col::value : col::ether).withAlpha(k == 0 ? 0.16f : 0.08f));
-            g.fillRect(r.getX() + cols[k] * cw, r.getY(), cw, r.getHeight());
+            g.fillRect(r.getX() + ((cc + offs[k] + 16) % 16) * cw, r.getY(), cw, r.getHeight());
         }
         for (int row = 0; row < 16; ++row) {
             const uint32_t bits = proc.engine.laneRows[lane][15 - row].load(std::memory_order_relaxed);
             for (int c = 0; c < 16; ++c) {
                 if (!((bits >> c) & 1u)) continue;
-                const bool tapCol = c == 8;
+                const bool tapCol = c == cc;
                 g.setColour((tapCol ? col::value : col::text).withAlpha(row == 15 ? 1.f : 0.35f + 0.04f * row));
                 g.fillRect(r.getX() + c * cw + 0.5f, r.getY() + row * ch + 0.5f, cw - 1.f, ch - 1.f);
             }
@@ -739,6 +838,55 @@ public:
     void resized() override { auto r = getLocalBounds(); b.setBounds(r.removeFromRight(r.getHeight() + 10)); r.removeFromRight(10); a.setBounds(r); }
 private:
     juce::Component &a, &b;
+};
+
+// ---------------------------------------------------------------- Rule tone
+// The newest voice's rule tone: its last rows (newest at the bottom) beside the
+// cycle of sound the current row makes.
+class RuleToneView : public Graph {
+public:
+    using Graph::Graph;
+    bool showWave = true;
+    void paint(juce::Graphics& g) override {
+        drawGraphWell(g, getLocalBounds().toFloat(), 1, 1);
+        auto r = getLocalBounds().toFloat().reduced(5.f);
+        const int width = juce::jlimit(8, 32, proc.engine.toneWidth.load(std::memory_order_relaxed));
+        auto grid = showWave ? r.removeFromLeft(juce::jmin(r.getWidth() * 0.5f, r.getHeight() * 1.6f)) : r;
+        const float cw = grid.getWidth() / width, ch = grid.getHeight() / 16.f;
+        bool any = false;
+        for (int row = 0; row < 16; ++row) {
+            const uint32_t bits = proc.engine.toneRows[15 - row].load(std::memory_order_relaxed);
+            any |= bits != 0;
+            for (int c = 0; c < width; ++c) {
+                if (!((bits >> c) & 1u)) continue;
+                g.setColour(col::value.withAlpha(row == 15 ? 1.f : 0.25f + 0.045f * row));
+                g.fillRect(grid.getX() + c * cw + 0.5f, grid.getY() + row * ch + 0.5f, juce::jmax(1.f, cw - 1.f), juce::jmax(1.f, ch - 1.f));
+            }
+        }
+        if (!any) {   // nothing played yet: show the rule from a single cell
+            const int rule = (int)rawParam(proc, "rt_rule");
+            uint32_t c = 1u << (width / 2); const uint32_t m = width >= 32 ? 0xffffffffu : ((1u << width) - 1u);
+            for (int row = 0; row < 16; ++row) {
+                for (int k = 0; k < width; ++k) if ((c >> k) & 1u) { g.setColour(col::value.withAlpha(0.45f)); g.fillRect(grid.getX() + k * cw + 0.5f, grid.getY() + row * ch + 0.5f, juce::jmax(1.f, cw - 1.f), juce::jmax(1.f, ch - 1.f)); }
+                const uint32_t L = ((c << 1) | (c >> (width - 1))) & m, R = ((c >> 1) | (c << (width - 1))) & m; uint32_t n = 0;
+                for (int p = 0; p < 8; ++p) if (rule & (1 << p)) n |= ((p & 4) ? L : ~L) & ((p & 2) ? c : ~c) & ((p & 1) ? R : ~R);
+                c = n & m; if (!c) c = 1u << (width / 2);
+            }
+        }
+        if (!showWave) return;
+        r.removeFromLeft(10.f);
+        g.setColour(col::graphEdge); g.drawHorizontalLine((int)r.getCentreY(), r.getX(), r.getRight());
+        juce::Path p;
+        for (int i = 0; i <= 64; ++i) {
+            const float v = proc.engine.toneWave[i % 64].load(std::memory_order_relaxed);
+            const float x = r.getX() + r.getWidth() * i / 64.f, y = r.getCentreY() - v * r.getHeight() * 0.45f;
+            if (i == 0) p.startNewSubPath(x, y); else p.lineTo(x, y);
+        }
+        g.setColour(col::value); g.strokePath(p, juce::PathStrokeType(1.6f));
+        g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
+        const int rule = (int)rawParam(proc, "rt_rule");
+        g.drawText("Rule " + juce::String(rule) + "  " + kz::ruleClassName(kz::ruleClass(rule)), r.reduced(2, 1), juce::Justification::topRight);
+    }
 };
 
 // ---------------------------------------------------------------- Wolfram tablet

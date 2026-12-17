@@ -1,8 +1,11 @@
 # Kazgrun-dur
 
-A merged-core hybrid synthesizer (VST3). Every voice runs three cores at once,
-Gold (FM), Lapis (subtractive) and Carnelian (granular), and six cross-feed
-edges let each core feed, modulate or ring the other two.
+A merged-core hybrid synthesizer (VST3) built on the ideas of Stephen Wolfram's
+*A New Kind of Science*: simple rules (elementary cellular automata) make the
+sound, shape the patterns and draw the interface. Every voice runs three cores
+at once, Gold (FM), Lapis (subtractive) and Carnelian (granular), six cross-feed
+edges let each core feed, modulate or ring the other two, and each voice runs
+its own automaton, the rule tone, that the cores play.
 
 Engine spec: https://claude.ai/artifact/DN6ZhbrLwudSe5F2pnLZhS
 
@@ -36,16 +39,42 @@ Render the demo patches: `build/kz_render <output folder>`.
 - Never rename a parameter ID in `engine/Params.h`, and add new parameters only
   at the end, so saved projects and mod matrix routes keep working.
 
+## Rule tone
+
+Each voice runs an elementary automaton (8 to 32 cells, wrapping, rule 0-255, seeded from the
+centre, at random or from the note). Every row becomes one cycle of sound, band-limited to the
+note: in **Wave** mode the row is the waveform (live cell high, dead cell low); in **Spectrum**
+mode cell k switches harmonic k+1 on or off. A new generation comes every **Step** note cycles,
+so evolution is locked to pitch, and **Morph** crossfades into it. The Cores row sets how much
+each core plays it: Gold's operators take the rule wave in place of the sine (modulators fully),
+Lapis blends it into oscillator 1, Carnelian places its grains on the row's live cells. Rules
+behave as Wolfram's four classes: class 1 settles into a fixed tone, class 2 cycles, class 3
+(rule 30) churns, class 4 (rule 110) keeps building structures.
+
+Every rule control has a step arrow on each side of its value. With **16 musical rules** on,
+the knob, the arrows and the wheel move only through 4, 18, 22, 30, 45, 50, 54, 57, 60, 73, 90,
+105, 106, 110, 150 and 184.
+
 ## Body and presets
 
 Each voice ends in a Body stage after the voice filter: eight tuned resonators shaped as
 Wood, String, Tube, Glass, Metal or Box, driven by the voice and struck by a short pick at
-note start (controls in the Filter & Body pop-up). The 120 factory presets (in
-`plugin/Presets.cpp`) sit in 12 families of 10 deliberately different archetypes, each with an evocative name, a plain sound
-type ("Undertow · bass"), its own colour, sigil and motif in the browser. Effects are used
-only where they help a sound. Preset loudness is matched by a per-preset trim (measured with
-`kz_presets`, 90th percentile of 400 ms windows, target -14 dB). The master gain sits before
-the effects, so a trim also changes how hard Forge and Seal are driven.
+note start (controls in the Filter & Body pop-up).
+
+The 120 factory presets (in `plugin/Presets.cpp`) are sorted two ways: by instrument
+category (Bass, Lead, Pluck, Keys, Acoustic, Bell, Pad, Atmosphere, Texture, Sequence),
+each drawn in the browser with its own colour and rule, and by Wolfram's behaviour class
+(uniform, periodic, chaotic, complex), worked out from what moves the sound: the rule tone,
+sieve, gate or lane rule's class, else LFO motion or none. Names are simple and descriptive
+("Walking Bass", "Glass Vibes"). 36 presets are built on the rule tone. Loudness is matched by
+a per-preset trim (measured with `kz_presets`, 90th percentile of 400 ms windows, target
+-14 dB). The master gain sits before the effects, so a trim also changes how hard Forge and
+Seal are driven.
+
+User presets: the browser's Save box writes the same sound state a project stores (every
+parameter, nothing else) to `Documents/Kazgrun-dur/Presets/<name>.kzpreset`. Saving a name
+again replaces it, a sound identical to another saved preset is refused, and factory names are
+reserved. Right-click a user tile to delete it (the file goes to the bin).
 
 ## Arp, note repeats and rule lanes
 
@@ -69,7 +98,8 @@ steps once per hit, and cells around the centre decide what each hit does:
 | c+3  | echo throw: the hit is sent to the echo (opens the echo even when it is off) |
 | live cells in the row | filter cutoff (up to +/-3 octaves) |
 
-The Drives knobs set how much of each is applied, so rule 90 (Sierpinski), 30 (chaos),
+**Cell** picks which cell of the 16 is "c" (default 8, the centre, where a Centre seed starts),
+so a lane can be tuned to the column of the pattern that suits the phrase. The Drives knobs set how much of each is applied, so rule 90 (Sierpinski), 30 (chaos),
 110 (universal) or 184 (traffic) each give a recognisable pattern of accents, pitches,
 lengths and positions.
 
@@ -87,8 +117,8 @@ Tap cell and Window) can still be mod-matrix sources, and they also play the sou
   holds the fundamental open.
 - **Cell gate** (card: Gate knob under unit 2). The chosen unit's tap cell chops the
   output: a live cell lets sound through, a dead cell cuts it by Depth. Softness rounds the
-  edges, and Stereo reads the right channel from the next cell, so left and right chop in
-  different patterns.
+  edges, Filter also closes a low-pass on dead cells, and stereo is automatic: the right side
+  leans halfway toward the next cell, so the chop moves across the field when neighbours differ.
 
 ## Fonts
 

@@ -4,6 +4,7 @@
 #pragma once
 #include "Sigils.h"
 #include "../PluginProcessor.h"
+#include "../../engine/RuleInfo.h"
 
 namespace kzui {
 
@@ -66,6 +67,7 @@ public:
         index = paramIndexOf(id);
         discrete = index >= 0 && kz::paramInfo(index).kind != kz::Kind::F;
         bipolar = index >= 0 && kz::paramInfo(index).min < 0 && kz::paramInfo(index).max > 0;
+        isRule = id.endsWith("_rule");
         att.sendInitialUpdate();
         setRepaintsOnMouseActivity(true);
     }
@@ -75,7 +77,10 @@ public:
     // knob at the left, label and value to its right (header, heart strip)
     void setInline(bool b) { inl = b; repaint(); }
 
-    juce::String getTooltip() override { return prm.getName(40) + ": " + prm.getCurrentValueAsText(); }
+    juce::String getTooltip() override {
+        if (isRule) { const int r = (int)prm.convertFrom0to1(prm.getValue()); return prm.getName(40) + ": " + juce::String(r) + " (" + kz::ruleClassName(kz::ruleClass(r)) + ")"; }
+        return prm.getName(40) + ": " + prm.getCurrentValueAsText();
+    }
 
     void paint(juce::Graphics& g) override {
         const auto c = centre();
@@ -99,10 +104,35 @@ public:
         g.setColour(dragging ? col::value : col::text.withMultipliedAlpha(off ? 0.5f : 1.f));
         g.setFont(Fonts::get().value(dragging ? 13.f : 12.f));
         g.drawText(prm.getCurrentValueAsText(), juce::Rectangle<float>(-8, top + 14, getWidth() + 16.f, 15), juce::Justification::centred, false);
+        if (isRule) {   // incrementer: step to the previous / next rule
+            for (int d = 0; d < 2; ++d) {
+                const auto a = arrowArea(d == 1);
+                juce::Path t; const float cx = a.getCentreX(), cy = a.getCentreY();
+                if (d == 0) t.addTriangle(cx + 3, cy - 4.5f, cx + 3, cy + 4.5f, cx - 3.5f, cy);
+                else t.addTriangle(cx - 3, cy - 4.5f, cx - 3, cy + 4.5f, cx + 3.5f, cy);
+                g.setColour((hotArrow == d ? col::value : col::muted).withMultipliedAlpha(off ? 0.5f : 1.f));
+                g.fillPath(t);
+            }
+        }
+    }
+    juce::Rectangle<float> arrowArea(bool right) const {
+        const auto c = centre(); const float top = c.y + r + 12.f + 14.f;
+        return right ? juce::Rectangle<float>((float)getWidth() - 16.f, top - 2, 16.f, 19.f) : juce::Rectangle<float>(0.f, top - 2, 16.f, 19.f);
+    }
+    void mouseMove(const juce::MouseEvent& e) override {
+        const int h = !isRule ? -1 : arrowArea(false).contains(e.position) ? 0 : arrowArea(true).contains(e.position) ? 1 : -1;
+        if (h != hotArrow) { hotArrow = h; repaint(); }
+    }
+    void mouseExit(const juce::MouseEvent&) override { if (hotArrow != -1) { hotArrow = -1; repaint(); } }
+    void stepRuleBy(int dir) {
+        const int r = (int)std::round(prm.convertFrom0to1(prm.getValue()));
+        att.setValueAsCompleteGesture((float)kz::stepRule(r, dir, rawParam(proc, "rule_distinct") > 0.5f));
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
         if (e.mods.isPopupMenu()) { showMenu(); return; }
+        if (isRule && arrowArea(false).contains(e.position)) { stepRuleBy(-1); return; }
+        if (isRule && arrowArea(true).contains(e.position)) { stepRuleBy(1); return; }
         dragging = true; startNorm = prm.getValue(); startPos = e.position;
         att.beginGesture();
     }
@@ -117,6 +147,7 @@ public:
     void mouseDoubleClick(const juce::MouseEvent&) override { att.setValueAsCompleteGesture(prm.convertFrom0to1(prm.getDefaultValue())); }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override {
         const float dir = (w.deltaY + w.deltaX) > 0 ? 1.f : -1.f;
+        if (isRule) { stepRuleBy((int)dir); return; }
         float step = e.mods.isShiftDown() ? 0.002f : 0.01f;
         if (discrete) step = 1.f / juce::jmax(1.f, prm.getNormalisableRange().end - prm.getNormalisableRange().start);
         att.beginGesture(); setNorm(prm.getValue() + dir * step, true); att.endGesture();
@@ -153,6 +184,7 @@ private:
         n = juce::jlimit(0.f, 1.f, n);
         float plain = prm.convertFrom0to1(n);
         if (discrete) plain = std::round(plain);
+        if (isRule && rawParam(proc, "rule_distinct") > 0.5f) plain = (float)kz::nearestDistinct((int)plain);
         if (inGesture) att.setValueAsPartOfGesture(plain); else att.setValueAsCompleteGesture(plain);
     }
     void paintMod(juce::Graphics& g, juce::Point<float> c, float v) {
@@ -203,7 +235,8 @@ private:
     float r;
     juce::ParameterAttachment att;
     int index = -1;
-    bool discrete = false, bipolar = false, off = false, inl = false, dragging = false, dragOver = false, fine = false;
+    bool discrete = false, bipolar = false, off = false, inl = false, dragging = false, dragOver = false, fine = false, isRule = false;
+    int hotArrow = -1;
     float startNorm = 0;
     juce::Point<float> startPos;
 };
@@ -234,7 +267,7 @@ public:
     }
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, 7.f);
+        fillField(g, r, 7.f);
         g.setColour(col::border); g.drawRoundedRectangle(r, 7.f, 1.f);
         auto f = Fonts::get().label(12.f);
         float x = r.getX() + 2;
@@ -276,7 +309,7 @@ public:
     int preferredWidth() const { return (int)juce::GlyphArrangement::getStringWidth(Fonts::get().label(12.f), text) + 40; }
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+        fillField(g, r, r.getHeight() * 0.5f);
         g.setColour(on ? col::value.withAlpha(0.8f) : col::border); g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.f);
         const float d = 12.f;
         const auto led = juce::Rectangle<float>(r.getX() + 9, r.getCentreY() - d / 2, d, d);
@@ -319,11 +352,11 @@ private:
 class Stepper : public juce::Component {
 public:
     Stepper(KazgrunProcessor& p, const juce::String& id)
-        : prm(param(p, id)), att(prm, [this](float v) { value = juce::roundToInt(v); repaint(); }, nullptr) { att.sendInitialUpdate(); }
+        : proc(p), isRule(id.endsWith("_rule")), prm(param(p, id)), att(prm, [this](float v) { value = juce::roundToInt(v); repaint(); }, nullptr) { att.sendInitialUpdate(); }
     static constexpr int kWidth = 96;
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, 7.f);
+        fillField(g, r, 7.f);
         g.setColour(col::border); g.drawRoundedRectangle(r, 7.f, 1.f);
         const float b = r.getHeight();
         g.setColour(col::border.withAlpha(0.6f));
@@ -338,13 +371,19 @@ public:
     void mouseDown(const juce::MouseEvent& e) override {
         const auto rg = prm.getNormalisableRange();
         const int dir = e.x < getHeight() ? -1 : e.x > getWidth() - getHeight() ? 1 : 0;
-        if (dir != 0) att.setValueAsCompleteGesture((float)juce::jlimit((int)rg.start, (int)rg.end, value + dir));
+        if (dir != 0) stepBy(dir);
+    }
+    void stepBy(int dir) {
+        const auto rg = prm.getNormalisableRange();
+        if (isRule) { att.setValueAsCompleteGesture((float)kz::stepRule(value, dir, rawParam(proc, "rule_distinct") > 0.5f)); return; }
+        att.setValueAsCompleteGesture((float)juce::jlimit((int)rg.start, (int)rg.end, value + dir));
     }
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override {
-        const auto rg = prm.getNormalisableRange();
-        att.setValueAsCompleteGesture((float)juce::jlimit((int)rg.start, (int)rg.end, value + (w.deltaY > 0 ? 1 : -1)));
+        stepBy(w.deltaY > 0 ? 1 : -1);
     }
 private:
+    KazgrunProcessor& proc;
+    bool isRule;
     juce::RangedAudioParameter& prm;
     juce::ParameterAttachment att;
     int value = 0;
@@ -379,7 +418,7 @@ public:
     int preferredWidth() const { return (int)juce::GlyphArrangement::getStringWidth(Fonts::get().label(12.f), text) + 40; }
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+        fillField(g, r, r.getHeight() * 0.5f);
         g.setColour(col::ether.withAlpha(0.6f)); g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.f);
         drawSigil(g, sourceSigil(source), { r.getX() + 8, r.getCentreY() - 8, 16, 16 }, col::ether);
         g.setColour(col::text); g.setFont(Fonts::get().label(12.f));

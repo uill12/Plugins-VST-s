@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "../engine/RuleInfo.h"
 #include "PluginEditor.h"
 
 using namespace kz;
@@ -83,6 +84,7 @@ KazgrunProcessor::KazgrunProcessor()
         slotRaw[(size_t)n] = { apvts.getRawParameterValue(base + "_src"), apvts.getRawParameterValue(base + "_dest"),
                                apvts.getRawParameterValue(base + "_via"), apvts.getRawParameterValue(base + "_curve") };
     }
+    scanUserPresets();
 }
 
 bool KazgrunProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -149,14 +151,35 @@ void KazgrunProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear(ch, 0, n);
 }
 
-void KazgrunProcessor::getStateInformation(juce::MemoryBlock& destData) {
+juce::ValueTree KazgrunProcessor::soundState() {
     auto state = apvts.copyState();
     state.setProperty("engineVersion", 1, nullptr);
+    const auto info = presetInfo(currentPreset);
+    state.setProperty("preset", currentPreset, nullptr);
+    state.setProperty("presetName", info.name, nullptr);
+    state.setProperty("presetUser", info.user, nullptr);
+    return state;
+}
+
+void KazgrunProcessor::applySoundState(const juce::ValueTree& t) {
+    // presets are found by name, so a saved project survives a reordered list
+    const auto name = t.getProperty("presetName").toString();
+    const bool user = (bool)t.getProperty("presetUser", false);
+    currentPreset = juce::jlimit(0, juce::jmax(0, numPresets() - 1), (int)t.getProperty("preset", 0));
+    for (int i = 0; i < numPresets(); ++i) { const auto in = presetInfo(i); if (in.name == name && in.user == user) currentPreset = i; }
+    auto copy = t.createCopy();
+    for (auto* prop : { "uiScale", "reduceMotion", "favourites" }) copy.removeProperty(prop, nullptr);
+    // keep the editor-only properties of the live state
+    for (auto* prop : { "uiScale", "reduceMotion", "favourites" })
+        if (apvts.state.hasProperty(prop)) copy.setProperty(prop, apvts.state.getProperty(prop), nullptr);
+    apvts.replaceState(copy);
+}
+
+void KazgrunProcessor::getStateInformation(juce::MemoryBlock& destData) {
+    auto state = soundState();
     state.setProperty("uiScale", uiScale, nullptr);
     state.setProperty("reduceMotion", reduceMotion, nullptr);
     state.setProperty("favourites", favourites.joinIntoString("|"), nullptr);
-    state.setProperty("preset", currentPreset, nullptr);
-    state.setProperty("presetName", presets()[(size_t)currentPreset].name, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
 }
 
@@ -169,144 +192,273 @@ void KazgrunProcessor::setStateInformation(const void* data, int sizeInBytes) {
             reduceMotion = (bool)t.getProperty("reduceMotion", false);
             favourites = juce::StringArray::fromTokens(t.getProperty("favourites", "").toString(), "|", "");
             favourites.removeEmptyStrings();
-            currentPreset = juce::jlimit(0, (int)presets().size() - 1, (int)t.getProperty("preset", 0));
-            // presets are found by name, so a saved project survives a reordered list
-            const auto name = t.getProperty("presetName").toString();
-            for (size_t i = 0; i < presets().size(); ++i) if (name == presets()[i].name) currentPreset = (int)i;
-            apvts.replaceState(t);
+            applySoundState(t);
         }
+}
+
+// ---------------------------------------------------------------- preset list
+KazgrunProcessor::PresetInfo KazgrunProcessor::presetInfo(int index) const {
+    PresetInfo in;
+    const int nf = (int)presets().size();
+    if (index >= 0 && index < nf) {
+        const auto& p = presets()[(size_t)index];
+        static std::vector<int> cls;
+        if (cls.empty()) for (auto& q : presets()) cls.push_back(behaviourOf(q));
+        in.name = p.name; in.category = p.family; in.tags = p.tags; in.behaviour = cls[(size_t)index];
+    } else if (index >= nf && index < numPresets()) {
+        const auto& u = userPresets[(size_t)(index - nf)];
+        in.name = u.name; in.category = u.category; in.user = true; in.behaviour = u.behaviour; in.tags = "user";
+    }
+    return in;
+}
+
+int KazgrunProcessor::behaviourOf(const Preset& p) {
+    auto has = [&](const char* id) { for (auto& [k, v] : p.values) if (juce::String(k) == id) return true; return false; };
+    auto val = [&](const char* id) {
+        for (auto& [k, v] : p.values) if (juce::String(k) == id) return v;
+        for (int i = 0; i < kz::NUM_PARAMS; ++i) if (juce::String(id) == kz::paramInfo(i).id) return kz::paramInfo(i).def;
+        return 0.f;
+    };
+    auto caRule = [&](int unit) { return (int)val(unit == 0 ? "ca1_rule" : "ca2_rule"); };
+    if (val("rt_gold") + val("rt_lapis") + val("rt_carn") > 0.001f) return kz::ruleClass((int)val("rt_rule"));
+    if (val("ca_sieve") > 0.001f) return kz::ruleClass(caRule((int)val("ca_sieve_unit")));
+    if (val("ca_gate") > 0.001f) return kz::ruleClass(caRule((int)val("ca_gate_unit")));
+    if (val("rpt_on") > 0.5f && (has("rpt_rule") || (int)val("rpt_seq") == 1 || (int)val("rpt_seq") == 2)) return kz::ruleClass((int)val("rpt_rule"));
+    if (val("arp_on") > 0.5f && has("arp_rule")) return kz::ruleClass((int)val("arp_rule"));
+    for (int s = 1; s <= kz::kNumSlots; ++s) {
+        const juce::String b = "mm" + juce::String(s);
+        const int src = (int)val((b + "_src").toRawUTF8());
+        if (val((b + "_amt").toRawUTF8()) == 0.f) continue;
+        if (src >= kz::S_CA1_DENSITY && src <= kz::S_CA1_BIRTH) return kz::ruleClass(caRule(0));
+        if (src >= kz::S_CA2_DENSITY && src <= kz::S_CA2_BIRTH) return kz::ruleClass(caRule(1));
+    }
+    const juce::String t(p.tags);
+    if (t.contains("glitch")) return 3;
+    if (t.contains("moving") || t.contains("rhythmic") || val("arp_on") > 0.5f || val("rpt_on") > 0.5f) return 2;
+    return 1;
+}
+
+// The live sound's class, for a preset the user saves.
+int KazgrunProcessor::behaviourOfLive() {
+    auto v = [&](const char* id) { return apvts.getRawParameterValue(id)->load(); };
+    auto caRule = [&](int unit) { return (int)v(unit == 0 ? "ca1_rule" : "ca2_rule"); };
+    if (v("rt_gold") + v("rt_lapis") + v("rt_carn") > 0.001f) return kz::ruleClass((int)v("rt_rule"));
+    if (v("ca_sieve") > 0.001f) return kz::ruleClass(caRule((int)v("ca_sieve_unit")));
+    if (v("ca_gate") > 0.001f) return kz::ruleClass(caRule((int)v("ca_gate_unit")));
+    if (v("rpt_on") > 0.5f) return kz::ruleClass((int)v("rpt_rule"));
+    if (v("arp_on") > 0.5f) return kz::ruleClass((int)v("arp_rule"));
+    return 2;
+}
+
+juce::File KazgrunProcessor::userPresetDir() {
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Kazgrun-dur").getChildFile("Presets");
+}
+
+void KazgrunProcessor::scanUserPresets() {
+    userPresets.clear();
+    auto dir = userPresetDir();
+    if (!dir.isDirectory()) return;
+    auto files = dir.findChildFiles(juce::File::findFiles, false, "*.kzpreset");
+    files.sort();
+    for (auto& f : files) {
+        if (auto xml = juce::XmlDocument::parse(f)) {
+            UserPreset u; u.file = f;
+            u.name = xml->getStringAttribute("presetName", f.getFileNameWithoutExtension());
+            u.category = xml->getStringAttribute("presetCategory", "Pad");
+            u.behaviour = xml->getIntAttribute("presetBehaviour", 2);
+            userPresets.push_back(u);
+        }
+    }
+}
+
+juce::String KazgrunProcessor::saveUserPreset(const juce::String& rawName, const juce::String& category) {
+    const auto name = rawName.trim().removeCharacters("\\/:*?\"<>|");
+    if (name.isEmpty()) return "Give the preset a name.";
+    for (auto& p : presets()) if (name.equalsIgnoreCase(p.name)) return "A factory preset is already called " + name + ".";
+    auto state = apvts.copyState();
+    // no copies: refuse a sound identical to a user preset under another name
+    auto sameSound = [&](const juce::ValueTree& a, const juce::ValueTree& b) {
+        if (a.getNumChildren() != b.getNumChildren()) return false;
+        for (int i = 0; i < a.getNumChildren(); ++i) {
+            const auto ca = a.getChild(i);
+            const auto cb = b.getChildWithProperty("id", ca.getProperty("id"));
+            if (!cb.isValid() || std::abs((double)ca.getProperty("value") - (double)cb.getProperty("value")) > 1e-6) return false;
+        }
+        return true;
+    };
+    for (auto& u : userPresets) {
+        if (u.name.equalsIgnoreCase(name)) continue;   // same name: overwritten below
+        if (auto xml = juce::XmlDocument::parse(u.file))
+            if (sameSound(juce::ValueTree::fromXml(*xml), state)) return "This sound is already saved as " + u.name + ".";
+    }
+    state.setProperty("engineVersion", 1, nullptr);
+    state.setProperty("presetName", name, nullptr);
+    state.setProperty("presetUser", true, nullptr);
+    state.setProperty("presetCategory", category, nullptr);
+    state.setProperty("presetBehaviour", behaviourOfLive(), nullptr);
+    auto dir = userPresetDir();
+    if (!dir.createDirectory()) return "Could not create " + dir.getFullPathName();
+    auto file = dir.getChildFile(juce::File::createLegalFileName(name) + ".kzpreset");
+    auto xml = state.createXml();
+    if (!xml || !xml->writeTo(file)) return "Could not write " + file.getFullPathName();
+    scanUserPresets();
+    for (int i = 0; i < numPresets(); ++i) { const auto in = presetInfo(i); if (in.user && in.name == name) currentPreset = i; }
+    return {};
+}
+
+void KazgrunProcessor::deleteUserPreset(int index) {
+    const int k = index - (int)presets().size();
+    if (k < 0 || k >= (int)userPresets.size()) return;
+    userPresets[(size_t)k].file.moveToTrash();
+    scanUserPresets();
+    currentPreset = juce::jlimit(0, numPresets() - 1, currentPreset >= index ? currentPreset - 1 : currentPreset);
 }
 
 static float defaultMaster() { return -6.f; }
 
 void KazgrunProcessor::loadPreset(int index) {
     const auto& list = presets();
-    index = (index % (int)list.size() + (int)list.size()) % (int)list.size();
+    const int total = numPresets();
+    index = (index % total + total) % total;
+    if (index >= (int)list.size()) {
+        const auto& u = userPresets[(size_t)(index - (int)list.size())];
+        if (auto xml = juce::XmlDocument::parse(u.file)) {
+            auto t = juce::ValueTree::fromXml(*xml);
+            if (t.hasType(apvts.state.getType())) {
+                // parameters missing from an older file fall back to their defaults
+                for (auto* p : getParameters())
+                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*>(p)) rp->setValueNotifyingHost(rp->getDefaultValue());
+                applySoundState(t);
+            }
+        }
+        currentPreset = index;
+        return;
+    }
     currentPreset = index;
     for (auto* p : getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*>(p)) rp->setValueNotifyingHost(rp->getDefaultValue());
     // loudness trim per preset (dB on top of the default master gain), measured with kz_presets
     static const std::map<juce::String, float> trims {
-        { "low vault", 3.9f },
-        { "tar spiral", -11.2f },
-        { "cinder reese", 2.9f },
-        { "silt walker", 11.7f },
-        { "anchor seed", 5.1f },
-        { "kelp knot", 3.4f },
-        { "crushed honey", -2.8f },
-        { "granite tongue", 12.0f },
-        { "basalt hum", 7.3f },
-        { "grove anchor", 7.1f },
-        { "falcon thread", 3.8f },
-        { "glint runner", 7.1f },
-        { "ember herald", -11.5f },
-        { "solar arc", 7.3f },
-        { "molten edge", -6.0f },
-        { "crystal vane", 0.1f },
-        { "moth hymn", 10.5f },
-        { "lone comet", 3.3f },
-        { "high meridian", -3.6f },
-        { "static saint", 4.7f },
-        { "silk ladder", 4.8f },
-        { "river loom", 6.8f },
-        { "copper rain", 7.0f },
-        { "skipping stone", 5.2f },
-        { "quick thorns", 12.0f },
-        { "moss spring", 2.7f },
-        { "needle rain", 10.0f },
-        { "sugar static", 9.3f },
-        { "wet pebble", 4.3f },
-        { "rule garden", 4.3f },
-        { "oak heart", 4.9f },
-        { "chalk steps", 4.6f },
-        { "ochre reed", 2.4f },
-        { "porch evening", 9.7f },
-        { "cedar bellows", 6.5f },
-        { "saffron drone", 4.5f },
-        { "velvet hour", 4.9f },
-        { "rain lantern", 4.5f },
-        { "lamp parlour", 3.8f },
-        { "clay pulse", 0.6f },
-        { "tower dusk", -3.0f },
-        { "temple rain", 2.8f },
-        { "cove shell", 10.8f },
-        { "bronze moon", 8.9f },
-        { "attic tune", 7.1f },
-        { "neon pool", 6.1f },
-        { "white corona", 11.7f },
-        { "iron choir", 9.9f },
-        { "steel hail", 3.5f },
-        { "copper orbit", 3.2f },
-        { "solar wind", 5.3f },
-        { "orbit hum", 3.6f },
-        { "gilded throat", 3.1f },
-        { "halo chant", 6.0f },
-        { "crown hall", 2.5f },
-        { "dawn foil", 5.6f },
-        { "lightning loom", 7.1f },
-        { "glyph dance", 5.0f },
-        { "gold strata", -1.2f },
-        { "sunken clav", 7.8f },
-        { "silk tapestry", 0.8f },
-        { "blue vowel", 4.1f },
-        { "thin sky", 12.0f },
-        { "blue chapel", -2.9f },
-        { "slate wind", 12.0f },
-        { "lazuli spark", 3.9f },
-        { "glass harbor", -13.3f },
-        { "sable keys", 1.5f },
-        { "night tiles", 12.0f },
-        { "ion field", 5.1f },
-        { "still ember", 8.6f },
-        { "backward river", 7.6f },
-        { "fire moths", 11.5f },
-        { "rust echo", 4.0f },
-        { "seed rattle", 12.0f },
-        { "moss engine", 4.0f },
-        { "root choir", 9.9f },
-        { "pollen swarm", 8.9f },
-        { "bark breath", 11.8f },
-        { "mineral clock", 10.2f },
-        { "wool dusk", -16.0f },
-        { "orchard haze", 1.8f },
-        { "abyss lull", 0.1f },
-        { "rose horizon", -2.9f },
-        { "glacier breath", 12.0f },
-        { "cloister warmth", 10.2f },
-        { "copper bloom", 0.7f },
-        { "deep current", -3.8f },
-        { "slow tide", -0.8f },
-        { "moss bloom", 3.6f },
-        { "pale aurora", 0.3f },
-        { "whisper halo", 12.0f },
-        { "far beacon", -4.3f },
-        { "dream tide", 7.2f },
-        { "silver ascent", 5.8f },
-        { "veil wind", 12.0f },
-        { "cloud harp", -3.4f },
-        { "quiet nebula", -5.0f },
-        { "dew spindle", 8.0f },
-        { "angel static", 5.4f },
-        { "worn reel", -0.9f },
-        { "rust radio", -1.1f },
-        { "old cartridge", 0.4f },
-        { "chapel dust", -3.5f },
-        { "sunken nave", 1.8f },
-        { "attic hymn", 3.4f },
-        { "cracked lullaby", 11.8f },
-        { "ash signal", -5.9f },
-        { "faded letter", 5.9f },
-        { "bent signal", 1.9f },
-        { "split horizon", 7.5f },
-        { "night cipher", 4.4f },
-        { "clockwork lanes", 5.0f },
-        { "stone dice", 7.6f },
-        { "engine heart", 11.8f },
-        { "swing lanterns", 6.9f },
-        { "cellular choir", 10.8f },
-        { "gate bloom", 6.5f },
-        { "pixel rain", 12.0f },
-        { "tide engine", 0.9f },
+        { "Deep Sub", 3.9f },
+        { "Grit Bass", -12.4f },
+        { "Sieve Reese", 2.9f },
+        { "Walking Bass", 13.1f },
+        { "Punch Bass", 5.1f },
+        { "Bouncy Bass", 3.4f },
+        { "Crushed Bass", 0.4f },
+        { "Grain Bass", 12.5f },
+        { "Upright Bass", 7.3f },
+        { "Thump Bass", 8.9f },
+        { "Silver Lead", 3.8f },
+        { "Stutter Lead", 10.7f },
+        { "Dark Horn", -11.5f },
+        { "Glass Whistle", 9.5f },
+        { "Fuzz Lead", -6.0f },
+        { "Crystal Lead", 0.1f },
+        { "Vocal Lead", 13.8f },
+        { "Lone Sine", 3.3f },
+        { "Soaring Lead", -3.6f },
+        { "Glitch Lead", 4.7f },
+        { "Silk Pluck", 4.8f },
+        { "Loop Pluck", 10.2f },
+        { "Rain Pluck", 7.0f },
+        { "Skip Pluck", 5.2f },
+        { "Sharp Pluck", 13.0f },
+        { "Bounce Pluck", 2.7f },
+        { "Needle Pluck", 10.0f },
+        { "Sugar Pluck", 14.4f },
+        { "Water Drop", 4.3f },
+        { "Rule Pluck", 7.0f },
+        { "Low Marimba", 4.9f },
+        { "Glass Marimba", 4.6f },
+        { "Reed Organ", 6.3f },
+        { "Soft Nylon", 9.7f },
+        { "Accordion Air", 6.5f },
+        { "Drone Reed", 5.7f },
+        { "Felt Piano", 4.9f },
+        { "Rain Kalimba", 4.5f },
+        { "Tube Mallet", 3.8f },
+        { "Clay Drum", 0.6f },
+        { "Tower Bell", -3.0f },
+        { "Temple Bells", 2.8f },
+        { "Dark Gong", 10.8f },
+        { "Bronze Bowl", 8.9f },
+        { "Music Box", 7.1f },
+        { "Glass Vibes", 14.4f },
+        { "Shimmer Bell", 16.0f },
+        { "Iron Choir", 9.9f },
+        { "Hail Bells", 3.5f },
+        { "Copper Chime", 3.6f },
+        { "Solar Wind", 8.7f },
+        { "Sieve Organ", 3.6f },
+        { "Gold Throat", 6.4f },
+        { "Chant Pad", 7.8f },
+        { "Crown EP", 4.0f },
+        { "Foil Pluck", 5.1f },
+        { "Spark Loom", 7.1f },
+        { "Glyph Dance", 6.7f },
+        { "Strata Pad", 0.6f },
+        { "Muted Clav", 7.8f },
+        { "Silk Strings", 4.7f },
+        { "Vowel Lead", 0.9f },
+        { "Sky Sieve", 12.1f },
+        { "Chapel Organ", -2.9f },
+        { "Slate Wind", 12.6f },
+        { "Spark Pluck", -5.3f },
+        { "Glass Keys", -9.6f },
+        { "Soft Keys", 1.5f },
+        { "Night Gate", 12.8f },
+        { "Ion Arp", 5.1f },
+        { "Frozen Grain", 7.9f },
+        { "Reverse River", 7.6f },
+        { "Fire Swarm", 13.4f },
+        { "Rust Echo", 4.0f },
+        { "Seed Rattle", 12.8f },
+        { "Moss Engine", 4.0f },
+        { "Root Choir", 9.9f },
+        { "Pollen Swarm", 8.9f },
+        { "Bark Breath", 11.8f },
+        { "Grain Clock", 10.2f },
+        { "Wool Pad", -16.0f },
+        { "Haze Pad", 7.4f },
+        { "Abyss Pad", 0.1f },
+        { "Rose Pad", 0.3f },
+        { "Glacier Pad", 13.0f },
+        { "Warm Choir", 10.2f },
+        { "Tremor Pad", 1.1f },
+        { "Current Pad", -3.8f },
+        { "Tide Pad", -0.8f },
+        { "Sieve Pad", 3.6f },
+        { "Aurora Air", 0.3f },
+        { "Whisper Halo", 12.8f },
+        { "Far Beacon", -4.3f },
+        { "Dream Tide", 7.2f },
+        { "Rising Air", 9.9f },
+        { "Veil Wind", 12.0f },
+        { "Cloud Harp", -3.2f },
+        { "Nebula Sieve", -5.0f },
+        { "Dew Glass", 14.2f },
+        { "Angel Static", 5.7f },
+        { "Tape Keys", -0.9f },
+        { "Rust Radio", -2.4f },
+        { "Cartridge Loop", 0.4f },
+        { "Dusty Organ", 1.6f },
+        { "Sunken Nave", 1.8f },
+        { "Attic Piano", 3.4f },
+        { "Broken Lullaby", 9.3f },
+        { "Ash Noise", -1.0f },
+        { "Faded Tape", 5.9f },
+        { "Bent Gate", -0.4f },
+        { "Split Arp", 7.5f },
+        { "Cipher Arp", 4.4f },
+        { "Clockwork Arp", 6.5f },
+        { "Stone Dice", 7.6f },
+        { "Engine Pulse", 11.8f },
+        { "Swing Arp", 6.9f },
+        { "Cellular Choir", 15.4f },
+        { "Gate Bloom", 6.4f },
+        { "Pixel Rain", 12.7f },
+        { "Tide Engine", 0.9f },
     };
     if (auto t = trims.find(list[(size_t)index].name); t != trims.end())
         if (auto* mg = apvts.getParameter("master_gain")) mg->setValueNotifyingHost(mg->convertTo0to1(defaultMaster() + t->second));

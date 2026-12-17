@@ -3,6 +3,7 @@
 // exposes the inputs the triangle edges write into.
 #pragma once
 #include "Dsp.h"
+#include "RuleTone.h"
 #include <vector>
 #include <array>
 
@@ -31,6 +32,7 @@ struct GoldCore {
     float inc[4] = {}, level[4] = {}, opGain[4] = {1, 1, 1, 1};
     float index = 0.4f, feedback = 0;
     int algoIdx = 0;
+    const RuleTone* rt = nullptr; float rtAmt = 0;   // rule tone replaces the sine
 
     void reset(float startPhase) { for (auto& p : ph) p = startPhase; for (auto& o : out) o = 0; fb1 = fb2 = 0; }
 
@@ -48,7 +50,11 @@ struct GoldCore {
                 if (m & (1 << j)) pm += out[j] * depth;
             if (i == 3) pm += feedback * 0.4f * (fb1 + fb2);
             if (i == 0) pm += feedIn * 0.5f;
-            const float s = sinCycles(ph[i] + pm);
+            float s = sinCycles(ph[i] + pm);
+            if (rtAmt > 0.f) {   // modulators take the rule wave fully, carriers lightly (unless all are carriers)
+                const float amt = (a.carMask & (1 << i)) && a.carMask != 0b1111 ? rtAmt * 0.35f : rtAmt;
+                s += amt * (rt->read(ph[i] + pm) - s);
+            }
             out[i] = s * level[i] * opGain[i];
             if (i == 3) { fb2 = fb1; fb1 = s; }
             ph[i] += inc[i];
@@ -71,6 +77,7 @@ struct LapisCore {
     float lvl1 = 0.8f, lvl2 = 0.5f, sub = 0, noise = 0, noiseColor = 0;
     bool sync = false;
     float norm = 1;
+    const RuleTone* rt = nullptr; float rtAmt = 0;   // rule tone blended into oscillator 1
     // filter
     Svf fL, fR;
     int fltMode = 0;
@@ -115,7 +122,9 @@ struct LapisCore {
             const float dt1 = inc1[k], dt2 = inc2[k];
             float p1 = ph1[k] + pmIn * 0.5f; p1 -= std::floor(p1);
             float p2 = ph2[k] + pmIn * 0.5f; p2 -= std::floor(p2);
-            const float o = wave(p1, dt1, shape1, pw1) * lvl1 + wave(p2, dt2, shape2, pw2) * lvl2;
+            float w1 = wave(p1, dt1, shape1, pw1);
+            if (rtAmt > 0.f) w1 += rtAmt * (rt->read(p1) - w1);
+            const float o = w1 * lvl1 + wave(p2, dt2, shape2, pw2) * lvl2;
             l += o * panL[k]; r += o * panR[k];
             ph1[k] += dt1;
             if (ph1[k] >= 1.f) { ph1[k] -= 1.f; if (sync) ph2[k] = ph1[k] * (dt2 / dt1); }
@@ -173,6 +182,8 @@ struct CarnelianCore {
     float position = 0.3f, spray = 0.1f, sizeSamples = 3840, density = 30;
     float baseRate = 1, pitchSpread = 0, reverse = 0, scatter = 0.5f, sr = 48000;
     bool freeze = false;
+    const RuleTone* rt = nullptr; float rtAmt = 0;   // grains placed on the row's live cells
+    int rtGrain = 0;
 
     void allocate(int samples) { capture.assign((size_t)std::max(samples, 1024), 0.f); capWrite = 0; }
     void reset(Rng& r) {
@@ -209,6 +220,7 @@ struct CarnelianCore {
         const int len = std::max(16, (int)sizeSamples);
         const float span = len * std::fabs(rate);
         float p = clampf(position + posMod + spray * rng.bi() * 0.5f, 0.f, 1.f);
+        if (rtAmt > 0.f) p = clampf(lerp(p, rt->cellPosition(rtGrain++), rtAmt) + spray * rng.bi() * 0.05f, 0.f, 1.f);
         if (src.ring) {
             // read behind the write head so the grain never overtakes it
             const float maxBack = (float)src.length - span - 64.f;

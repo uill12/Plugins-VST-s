@@ -14,10 +14,13 @@ const juce::String dot = juce::String::fromUTF8(" \xc2\xb7 ");
 juce::String caption(const juce::String& id) {
     juce::String n;
     for (int i = 0; i < kz::NUM_PARAMS; ++i) if (id == kz::paramInfo(i).id) n = kz::paramInfo(i).name;
-    for (auto* pre : { "LFO 1 ", "LFO 2 ", "LFO 3 ", "Wolfram 1 ", "Wolfram 2 ", "Gold ", "Lapis ", "Grain ", "Arp ", "Filter ", "Echo ", "Choir ", "Carnelian " })
+    for (auto* pre : { "Rule tone ", "LFO 1 ", "LFO 2 ", "LFO 3 ", "Wolfram 1 ", "Wolfram 2 ", "Gold ", "Lapis ", "Grain ", "Arp ", "Filter ", "Echo ", "Choir ", "Carnelian " })
         if (n.startsWith(pre)) n = n.substring((int)std::strlen(pre));
     return n.substring(0, 1).toUpperCase() + n.substring(1);
 }
+
+// Wolfram class of a preset, short form.
+juce::String classShort(int c) { static const char* n[5] = { "", "I uniform", "II periodic", "III chaotic", "IV complex" }; return n[juce::jlimit(1, 4, c)]; }
 
 // Core weights from the live parameters.
 void liveWeights(KazgrunProcessor& p, float* w) { XYOrb::weights(rawParam(p, "mix_x"), rawParam(p, "mix_y"), w); }
@@ -27,6 +30,14 @@ float defaultOf(KazgrunProcessor& p, const char* id) { auto& rp = param(p, id); 
 const char* kEdgeIds[6] = { "edge_g2l_amt", "edge_g2c_amt", "edge_l2g_amt", "edge_l2c_amt", "edge_c2g_amt", "edge_c2l_amt" };
 
 SigilData sigilForPreset(KazgrunProcessor& p, int index) {
+    if (index >= (int)KazgrunProcessor::presets().size()) {   // user preset: a sigil from its name
+        SigilData d; const auto h = (juce::uint32)p.presetInfo(index).name.hashCode();
+        d.w[0] = 0.2f + (h & 7) / 10.f; d.w[1] = 0.2f + ((h >> 3) & 7) / 10.f; d.w[2] = 0.2f + ((h >> 6) & 7) / 10.f;
+        const float s = d.w[0] + d.w[1] + d.w[2]; for (auto& w : d.w) w /= s;
+        for (int e = 0; e < 6; ++e) d.edge[e] = ((h >> (9 + e)) & 1) ? 0.5f : 0.f;
+        d.density = 0.4f; d.seed = (int)(h & 0xffff);
+        return d;
+    }
     const auto& pr = KazgrunProcessor::presets()[(size_t)index];
     auto value = [&](const char* id) {
         for (auto& [k, v] : pr.values) if (juce::String(k) == id) return v;
@@ -57,7 +68,7 @@ public:
     int preferredWidth() const { return (int)juce::GlyphArrangement::getStringWidth(Fonts::get().label(12.f), text) + 40; }
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+        fillField(g, r, r.getHeight() * 0.5f);
         g.setColour(on ? col::value.withAlpha(0.8f) : col::border); g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.f);
         const auto led = juce::Rectangle<float>(r.getX() + 9, r.getCentreY() - 6, 12, 12);
         g.setColour(on ? col::value : col::track); g.fillEllipse(led);
@@ -132,7 +143,9 @@ void Card::paint(juce::Graphics& g) {
     float x = 18.f;
     if (dragHandle) { drawSigil(g, "handle", { 12.f, 16.f, 20.f, 20.f }, col::bronze); x = 40.f; }
     else { drawSigil(g, sigil, { x, 16.f, 20.f, 20.f }, colour); x += 30.f; }
-    g.setColour(col::value); g.setFont(Fonts::get().title(13.f));
+    g.setColour(juce::Colours::black.withAlpha(0.6f)); g.setFont(Fonts::get().title(13.f));
+    g.drawText(title, juce::Rectangle<float>(x, 15.f, 300.f, 24.f), juce::Justification::centredLeft, false);
+    g.setColour(col::title);
     g.drawText(title, juce::Rectangle<float>(x, 14.f, 300.f, 24.f), juce::Justification::centredLeft, false);
     g.setColour(col::muted); g.setFont(Fonts::get().label(11.f));
     for (auto& set : knobSets)
@@ -245,19 +258,21 @@ void Popup::paint(juce::Graphics& g) {
         juce::Graphics::ScopedSaveState s(g);
         g.reduceClipRegion(shape);
         if (backdrop.isValid()) g.drawImage(backdrop, r);
-        g.setColour(col::plate.withAlpha(0.88f)); g.fillPath(shape);
+        g.setGradientFill(juce::ColourGradient(col::plate.brighter(0.06f).withAlpha(0.9f), 0, 0, col::plateLo.withAlpha(0.9f), 0, r.getBottom(), false));
+        g.fillPath(shape);
     }
-    g.setColour(col::border.brighter(0.2f)); g.strokePath(shape, juce::PathStrokeType(1.2f));
+    g.setGradientFill(juce::ColourGradient(col::rim, 0, 0, col::bronze.darker(0.5f), r.getRight(), r.getBottom(), false));
+    g.strokePath(shape, juce::PathStrokeType(1.4f));
     drawSigil(g, "handle", { 14.f, 18.f, 20.f, 20.f }, col::bronze);
     drawSigil(g, sigil, { 40.f, 18.f, 20.f, 20.f }, col::value);
-    g.setColour(col::value); g.setFont(Fonts::get().title(14.f));
+    g.setColour(col::title); g.setFont(Fonts::get().title(14.f));
     g.drawText(title, juce::Rectangle<float>(70.f, 16.f, 320.f, 24.f), juce::Justification::centredLeft, false);
     for (size_t i = 0; i < rows.size() && i < rowTops.size(); ++i) {
         const auto& row = rows[i];
         const int y = rowsTop + rowTops[i];
         if (i > 0) { g.setColour(col::cardEdge.withAlpha(0.7f)); g.drawHorizontalLine(y - 3, 16.f, getWidth() - 16.f); }
         if (row.sigil.isNotEmpty()) drawSigil(g, row.sigil, { 16.f, y + 30.f, 18.f, 18.f }, col::value);
-        g.setColour(col::value); g.setFont(Fonts::get().title(12.f));
+        g.setColour(col::title); g.setFont(Fonts::get().title(12.f));
         g.drawText(row.label, juce::Rectangle<float>(40.f, y + 28.f, 62.f, 22.f), juce::Justification::centredLeft, false);
         // captions for controls that are not knobs
         g.setColour(col::muted); g.setFont(Fonts::get().label(11.f));
@@ -281,28 +296,29 @@ public:
     std::function<void()> onOpen;
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, 10.f);
+        fillField(g, r, 10.f);
         g.setColour(isMouseOver() ? col::rim : col::border); g.drawRoundedRectangle(r, 10.f, 1.f);
         drawPresetSigil(g, { r.getX() + 8, r.getY() + 3, r.getHeight() - 6, r.getHeight() - 6 }, sigilLive(proc));
-        const auto& pr = KazgrunProcessor::presets()[(size_t)proc.currentPreset];
+        const auto pr = proc.presetInfo(proc.currentPreset);
+        const juce::String fam = pr.user ? juce::String("User") : pr.category;
         const float x = r.getX() + r.getHeight() + 14;
         g.setColour(col::text); g.setFont(Fonts::get().label(15.f));
         g.drawText(pr.name, juce::Rectangle<float>(x, r.getY() + 4, r.getWidth() - x - 30, 20), juce::Justification::centredLeft);
         // family identity: accent, sigil, family name in its colour, plain type muted
-        const auto fc = familyColour(pr.family);
+        const auto fc = familyColour(fam);
         {
             juce::Graphics::ScopedSaveState s(g);
             juce::Path field; field.addRoundedRectangle(r, 10.f); g.reduceClipRegion(field);
-            drawFamilyMotif(g, pr.family, r.withTrimmedLeft(r.getWidth() * 0.45f), 0.35f);
+            drawFamilyMotif(g, fam, r.withTrimmedLeft(r.getWidth() * 0.45f), 0.35f);
             g.setColour(fc); g.fillRect(r.withWidth(3.f));
         }
-        drawSigil(g, familyStyle(pr.family).sigil, { x, r.getY() + 24, 13, 13 }, fc, 1.2f);
+        drawFamilyGlyph(g, fam, juce::Rectangle<float>{ x, r.getY() + 24, 13, 13 }, fc);
         auto ff = Fonts::get().label(11.f);
         g.setColour(fc); g.setFont(ff);
-        g.drawText(pr.family, juce::Rectangle<float>(x + 18, r.getY() + 23, 120, 15), juce::Justification::centredLeft);
-        const float fw = juce::GlyphArrangement::getStringWidth(ff, pr.family);
+        g.drawText(fam, juce::Rectangle<float>(x + 18, r.getY() + 23, 120, 15), juce::Justification::centredLeft);
+        const float fw = juce::GlyphArrangement::getStringWidth(ff, fam);
         g.setColour(col::muted);
-        g.drawText(dot + KazgrunProcessor::familyKind(pr.family), juce::Rectangle<float>(x + 18 + fw, r.getY() + 23, r.getWidth() - x - fw - 50, 15), juce::Justification::centredLeft);
+        g.drawText(dot + (pr.user ? pr.category : KazgrunProcessor::familyKind(fam)) + dot + classShort(pr.behaviour), juce::Rectangle<float>(x + 18 + fw, r.getY() + 23, r.getWidth() - x - fw - 50, 15), juce::Justification::centredLeft);
         drawSigil(g, "down", { r.getRight() - 30, r.getCentreY() - 8, 16, 16 }, col::value);
     }
     void mouseUp(const juce::MouseEvent&) override { if (onOpen) onOpen(); }
@@ -316,7 +332,7 @@ public:
     std::function<void()> onClick;
     void paint(juce::Graphics& g) override {
         const auto r = getLocalBounds().toFloat().reduced(0.5f);
-        g.setColour(col::field); g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+        fillField(g, r, r.getHeight() * 0.5f);
         g.setColour(col::ether.withAlpha(isMouseOver() ? 1.f : 0.7f)); g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.2f);
         drawSigil(g, "matrix", { r.getX() + 14, r.getCentreY() - 9, 18, 18 }, col::ether);
         g.setColour(col::text); g.setFont(Fonts::get().label(13.f));
@@ -554,25 +570,49 @@ private:
 class PresetBrowser : public juce::Component {
 public:
     PresetBrowser(KazgrunProcessor& p, std::function<void()> changed) : proc(p), onChanged(std::move(changed)) {
-        search.setTextToShowWhenEmpty("Search sounds, families or types", col::muted);
+        search.setTextToShowWhenEmpty("Search names, categories or classes", col::muted);
         search.setFont(Fonts::get().label(13.f));
         search.setIndents(34, 8);
         search.onTextChange = [this] { scroll = 0; repaint(); };
         addAndMakeVisible(search);
-        for (auto* n : { "Dark", "Bright", "Moving", "Static", "Rhythmic", "Repeats" }) character.push_back({ n });
+        for (auto* n : { "Uniform", "Periodic", "Chaotic", "Complex" }) character.push_back({ n });
         favOnly.text = "";
-        // open on all sounds, scrolled to the loaded preset's family
+        // saving: the same sound state the host keeps, written once per name
+        saveName.setTextToShowWhenEmpty("Name this sound", col::muted);
+        saveName.setFont(Fonts::get().label(12.f));
+        saveName.setIndents(8, 6);
+        saveName.onReturnKey = [this] { save(); };
+        addAndMakeVisible(saveName);
+        int id = 1; for (auto& f : KazgrunProcessor::families()) saveCat.addItem(f, id++);
+        saveCat.setSelectedId(juce::jmax(1, KazgrunProcessor::families().indexOf(proc.presetInfo(proc.currentPreset).category) + 1), juce::dontSendNotification);
+        addAndMakeVisible(saveCat);
+        saveBtn.setButtonText("Save");
+        saveBtn.onClick = [this] { save(); };
+        addAndMakeVisible(saveBtn);
+        // open on all sounds, scrolled to the loaded preset's category
         revealCurrent = true;
     }
     static constexpr int W = 558, H = 600;
     static constexpr float listW = 168, top = 80, tileGap = 8, tileH = 118, headH = 30;
-    void resized() override { search.setBounds(0, 0, getWidth(), 32); }
+    void resized() override {
+        search.setBounds(0, 0, getWidth(), 32);
+        const int y0 = getHeight() - 150;
+        saveName.setBounds(0, y0 + 22, (int)listW, 28);
+        saveCat.setBounds(0, y0 + 56, (int)listW - 64, 28);
+        saveBtn.setBounds((int)listW - 58, y0 + 56, 58, 28);
+    }
     void paintOverChildren(juce::Graphics& g) override { drawSigil(g, "search", { (float)search.getX() + 10, 8.f, 16.f, 16.f }, col::muted); }
 
     void paint(juce::Graphics& g) override {
         paintChips(g);
         paintFamilies(g);
         paintTiles(g);
+        // save box under the category list
+        const float y0 = (float)getHeight() - 150;
+        g.setColour(col::value); g.setFont(Fonts::get().title(11.5f));
+        g.drawText("SAVE SOUND", juce::Rectangle<float>(0, y0, listW, 18), juce::Justification::centredLeft);
+        g.setColour(status.startsWith("Saved") ? col::ether : col::muted); g.setFont(Fonts::get().label(11.f));
+        g.drawFittedText(status, juce::Rectangle<int>(0, (int)y0 + 88, (int)listW, 58), juce::Justification::topLeft, 4);
     }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override {
         if (e.position.x < tilesX()) return;
@@ -584,29 +624,39 @@ public:
         for (int i = 0; i < famRows.size(); ++i) if (famRows[i].contains(e.position)) { family = i; scroll = 0; repaint(); return; }
         if (e.position.y < top || e.position.x < tilesX()) return;
         for (auto& t : tiles) {
-            const auto& name = KazgrunProcessor::presets()[(size_t)t.index].name;
+            const auto info = proc.presetInfo(t.index);
             if (t.star.expanded(4).contains(e.position)) {
-                if (proc.favourites.contains(name)) proc.favourites.removeString(name); else proc.favourites.add(name);
+                if (proc.favourites.contains(info.name)) proc.favourites.removeString(info.name); else proc.favourites.add(info.name);
                 repaint(); return;
             }
-            if (t.area.contains(e.position)) { proc.loadPreset(t.index); repaint(); if (onChanged) onChanged(); return; }
+            if (!t.area.contains(e.position)) continue;
+            if (e.mods.isPopupMenu() && info.user) {
+                juce::PopupMenu m;
+                m.addSectionHeader(info.name);
+                m.addItem(1, "Delete (moves the file to the bin)");
+                const int idx = t.index;
+                m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [this, idx](int r) {
+                    if (r == 1) { proc.deleteUserPreset(idx); status = "Deleted."; repaint(); if (onChanged) onChanged(); }
+                });
+                return;
+            }
+            proc.loadPreset(t.index); repaint(); if (onChanged) onChanged(); return;
         }
     }
 private:
     struct Chip { juce::Rectangle<float> area; bool* flag; };
-    // note repeats on, or arp hits with more than one repeat
-    static bool usesRepeats(const KazgrunProcessor::Preset& pr) {
-        bool arpOn = false, rpt = false; float ratchet = 1;
-        for (auto& [id, v] : pr.values) {
-            const juce::String k(id);
-            if (k == "rpt_on" && v > 0.5f) rpt = true;
-            if (k == "arp_on" && v > 0.5f) arpOn = true;
-            if (k == "arp_ratchet") ratchet = v;
-        }
-        return rpt || (arpOn && ratchet > 1.5f);
-    }
     struct Tile { juce::Rectangle<float> area, star; int index; };
     struct Item { bool header; int index; juce::String family; juce::Rectangle<float> r; };   // r in content space
+
+    void save() {
+        const auto cat = KazgrunProcessor::families()[juce::jmax(0, saveCat.getSelectedId() - 1)];
+        const auto err = proc.saveUserPreset(saveName.getText(), cat);
+        status = err.isEmpty() ? "Saved as " + saveName.getText().trim() + " in User. Saving the same name again replaces it." : err;
+        if (err.isEmpty()) { family = KazgrunProcessor::families().size() + 1; revealCurrent = true; if (onChanged) onChanged(); }
+        repaint();
+    }
+    static juce::String groupOf(const KazgrunProcessor::PresetInfo& in) { return in.user ? juce::String("User") : in.category; }
+    juce::StringArray groups() const { auto g = KazgrunProcessor::families(); g.add("User"); return g; }
 
     float tilesX() const { return listW + 12; }
     float tileW() const { return (getWidth() - tilesX() - 10 - 2 * tileGap) / 3.f; }
@@ -619,22 +669,31 @@ private:
             const float iw = icon ? (text.isEmpty() ? 8.f : 18.f) : 0.f;
             const float w = text.isEmpty() ? h + 4.f : juce::GlyphArrangement::getStringWidth(f, text) + 20.f + iw;
             const auto r = juce::Rectangle<float>(x, y, w, h);
-            g.setColour(flag ? col::value : col::field); g.fillRoundedRectangle(r, h * 0.5f);
+            if (flag) { g.setColour(col::value); g.fillRoundedRectangle(r, h * 0.5f); } else fillField(g, r, h * 0.5f);
             g.setColour(flag ? col::value : col::border); g.drawRoundedRectangle(r.reduced(0.5f), h * 0.5f, 1.f);
             if (icon) icon(text.isEmpty() ? r.withSizeKeepingCentre(14, 14) : juce::Rectangle<float>(x + 9, y + 6, 14, 14));
-            g.setColour(flag ? juce::Colour(0xff1a1209) : col::text); g.setFont(f);
+            g.setColour(flag ? juce::Colour(0xff15130a) : col::text); g.setFont(f);
             g.drawText(text, r.withTrimmedLeft(iw), juce::Justification::centred);
             chips.push_back({ r, &flag }); x += w + 6;
         };
-        for (auto& c : character) chip(c.text, c.on);
+        // Wolfram's four classes of behaviour, each with a glyph of a rule from that class
+        static const int classRule[4] = { 4, 57, 30, 110 };
+        for (size_t k = 0; k < character.size(); ++k)
+            chip(character[k].text, character[k].on, [&, k](juce::Rectangle<float> r) {
+                uint64_t row = 1ull << 4;
+                for (int yy = 0; yy < 5; ++yy) {
+                    for (int xx = 0; xx < 9; ++xx) if ((row >> xx) & 1ull) { g.setColour(character[k].on ? juce::Colour(0xff15130a) : col::value); g.fillRect(r.getX() + xx * 1.6f, r.getY() + 2 + yy * 2.f, 1.3f, 1.6f); }
+                    row = caStep(row, classRule[k], 9); if (!row) row = 1ull << 4;
+                }
+            });
         x += 6;
-        chip(favOnly.text, favOnly.on, [&](juce::Rectangle<float> r) { drawSigil(g, "star", r, favOnly.on ? juce::Colour(0xff1a1209) : col::value); });
+        chip(favOnly.text, favOnly.on, [&](juce::Rectangle<float> r) { drawSigil(g, "star", r, favOnly.on ? juce::Colour(0xff15130a) : col::value); });
         // core balance: a core-coloured sigil per chip, "heavy" meaning weight of 45% or more
         x = getWidth() - 3 * 34.f + 6;
         static const char* sig[3] = { "gold", "lapis", "carnelian" };
         for (int k = 0; k < 3; ++k) {
             const auto r = juce::Rectangle<float>(x, y, 28, h);
-            g.setColour(heavy[k] ? col::core(k).withAlpha(0.3f) : col::field); g.fillRoundedRectangle(r, h * 0.5f);
+            if (heavy[k]) { g.setColour(col::core(k).withAlpha(0.3f)); g.fillRoundedRectangle(r, h * 0.5f); } else fillField(g, r, h * 0.5f);
             g.setColour(heavy[k] ? col::core(k) : col::border); g.drawRoundedRectangle(r.reduced(0.5f), h * 0.5f, 1.f);
             drawSigil(g, sig[k], r.withSizeKeepingCentre(15, 15), col::core(k), 1.3f);
             chips.push_back({ r, &heavy[k] }); x += 34;
@@ -643,7 +702,7 @@ private:
 
     void paintFamilies(juce::Graphics& g) {
         famRows.clearQuick();
-        const auto& fams = KazgrunProcessor::families();
+        const auto fams = groups();
         const float rowH = 26;
         float y = top;
         for (int i = 0; i <= fams.size(); ++i) {
@@ -660,12 +719,12 @@ private:
                 g.setColour(on ? col::text : col::muted); g.setFont(Fonts::get().label(12.f));
                 g.drawText("All sounds", juce::Rectangle<float>(32, y, listW - 34, rowH - 2), juce::Justification::centredLeft);
             } else {
-                drawSigil(g, familyStyle(fam).sigil, { 9, y + 4, 16, 16 }, c, 1.3f);
+                drawFamilyGlyph(g, fam, juce::Rectangle<float>{ 9, y + 6, 16, 12 }, c);
                 auto nf = Fonts::get().label(12.f);
                 g.setColour(on ? col::text : col::text.withAlpha(0.85f)); g.setFont(nf);
                 g.drawText(fam, juce::Rectangle<float>(32, y, listW - 34, rowH - 2), juce::Justification::centredLeft);
                 const float nw = juce::GlyphArrangement::getStringWidth(nf, fam);
-                g.setColour(col::muted.withAlpha(0.8f)); g.setFont(Fonts::get().label(11.f));
+                g.setColour(col::muted.withAlpha(0.8f)); g.setFont(Fonts::get().label(10.5f));
                 g.drawText(KazgrunProcessor::familyKind(fam), juce::Rectangle<float>(32 + nw + 6, y, listW - 40 - nw, rowH - 2), juce::Justification::centredLeft);
             }
             famRows.add(r); y += rowH;
@@ -675,19 +734,21 @@ private:
 
     std::vector<Item> layoutItems() {
         std::vector<Item> items;
-        const auto& list = KazgrunProcessor::presets();
         const float tw = tileW();
-        float y = 0; int col = 0; juce::String last;
-        for (int i = 0; i < (int)list.size(); ++i) {
-            if (!matches(i)) continue;
-            const juce::String fam = list[(size_t)i].family;
-            if (fam != last) {
-                if (col != 0) { y += tileH + tileGap; col = 0; }
-                items.push_back({ true, i, fam, { 0, y, 3 * tw + 2 * tileGap, headH } });
-                y += headH; last = fam;
+        float y = 0; int col = 0;
+        for (auto& grp : groups()) {
+            bool first = true;
+            for (int i = 0; i < proc.numPresets(); ++i) {
+                const auto in = proc.presetInfo(i);
+                if (groupOf(in) != grp || !matches(i, in)) continue;
+                if (first) {
+                    if (col != 0) { y += tileH + tileGap; col = 0; }
+                    items.push_back({ true, i, grp, { 0, y, 3 * tw + 2 * tileGap, headH } });
+                    y += headH; first = false;
+                }
+                items.push_back({ false, i, grp, { col * (tw + tileGap), y, tw, tileH } });
+                if (++col == 3) { col = 0; y += tileH + tileGap; }
             }
-            items.push_back({ false, i, fam, { col * (tw + tileGap), y, tw, tileH } });
-            if (++col == 3) { col = 0; y += tileH + tileGap; }
         }
         contentH = y + (col != 0 ? tileH + tileGap : 0);
         return items;
@@ -697,7 +758,6 @@ private:
     void paintTiles(juce::Graphics& g) {
         tiles.clear();
         const auto items = layoutItems();
-        const auto& list = KazgrunProcessor::presets();
         if (revealCurrent) {
             revealCurrent = false;
             for (auto& it : items) if (!it.header && it.index == proc.currentPreset) scroll = juce::jlimit(0.f, maxScroll(), it.r.getY() - headH);
@@ -711,20 +771,24 @@ private:
             if (r.getBottom() < top || r.getY() > getHeight()) continue;
             const auto fc = familyColour(it.family);
             if (it.header) {
-                drawSigil(g, familyStyle(it.family).sigil, { r.getX(), r.getY() + 6, 16, 16 }, fc, 1.3f);
+                drawFamilyGlyph(g, it.family, juce::Rectangle<float>{ r.getX(), r.getY() + 8, 16, 12 }, fc);
                 auto hf = Fonts::get().title(12.5f);
                 g.setColour(fc); g.setFont(hf);
                 g.drawText(it.family.toUpperCase(), juce::Rectangle<float>(r.getX() + 24, r.getY() + 4, 200, 20), juce::Justification::centredLeft);
                 const float nw = juce::GlyphArrangement::getStringWidth(hf, it.family.toUpperCase());
                 g.setColour(col::muted); g.setFont(Fonts::get().label(11.5f));
-                g.drawText(KazgrunProcessor::familyKind(it.family), juce::Rectangle<float>(r.getX() + 32 + nw, r.getY() + 4, 160, 20), juce::Justification::centredLeft);
+                g.drawText(KazgrunProcessor::familyKind(it.family) + dot + "rule " + juce::String(familyStyle(it.family).rule),
+                           juce::Rectangle<float>(r.getX() + 32 + nw, r.getY() + 4, 260, 20), juce::Justification::centredLeft);
                 g.setColour(fc.withAlpha(0.35f)); g.fillRect(r.getX(), r.getBottom() - 5, r.getWidth(), 1.f);
                 continue;
             }
             const int i = it.index;
+            const auto info = proc.presetInfo(i);
             const bool cur = i == proc.currentPreset;
             juce::Path shape; shape.addRoundedRectangle(r, 8.f);
-            g.setColour(col::graphBg); g.fillPath(shape);
+            g.setColour(juce::Colours::black.withAlpha(0.45f)); g.fillRoundedRectangle(r.translated(0, 2.f), 8.f);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff141710), r.getX(), r.getY(), col::graphBg, r.getX(), r.getBottom(), false));
+            g.fillPath(shape);
             {
                 juce::Graphics::ScopedSaveState inner(g);
                 g.reduceClipRegion(shape);
@@ -732,7 +796,7 @@ private:
                 g.setColour(fc.withAlpha(cur ? 1.f : 0.85f)); g.fillRect(r.withHeight(3.f));
             }
             g.setColour(cur ? col::value : fc.withAlpha(0.35f)); g.strokePath(shape, juce::PathStrokeType(cur ? 1.5f : 1.f));
-            drawSigil(g, familyStyle(it.family).sigil, { r.getX() + 8, r.getY() + 9, 14, 14 }, fc, 1.2f);
+            drawFamilyGlyph(g, it.family, juce::Rectangle<float>{ r.getX() + 8, r.getY() + 10, 14, 10 }, fc);
             drawPresetSigil(g, r.withHeight(70).withSizeKeepingCentre(56, 56).translated(0, 6), sigilForPreset(proc, i));
             // text with a dark halo so the motif never fights the words
             auto halo = [&g](const juce::String& t, juce::Rectangle<float> tr, juce::Colour c) {
@@ -742,11 +806,11 @@ private:
                 g.setColour(c); g.drawText(t, tr, juce::Justification::centred);
             };
             g.setFont(Fonts::get().label(13.f));
-            halo(list[(size_t)i].name, r.withTrimmedTop(74).withHeight(18), col::text);
-            g.setFont(Fonts::get().label(11.f));
-            halo(KazgrunProcessor::familyKind(it.family), r.withTrimmedTop(93).withHeight(15), fc);
+            halo(info.name, r.withTrimmedTop(74).withHeight(18), col::text);
+            g.setFont(Fonts::get().label(10.5f));
+            halo((info.user ? info.category + dot : juce::String()) + "Class " + classShort(info.behaviour), r.withTrimmedTop(93).withHeight(15), fc);
             const auto star = juce::Rectangle<float>(r.getRight() - 24, r.getY() + 8, 16, 16);
-            const bool fav = proc.favourites.contains(list[(size_t)i].name);
+            const bool fav = proc.favourites.contains(info.name);
             if (fav) { juce::Path s(sigilShape("star").stroke); s.applyTransform(juce::AffineTransform::scale(16.f / 24.f).translated(star.getPosition())); g.setColour(col::value); g.fillPath(s); }
             else drawSigil(g, "star", star, col::muted.withAlpha(0.6f));
             if (r.getY() >= top - 1 && r.getBottom() <= getHeight() + 1) tiles.push_back({ r, star, i });
@@ -754,7 +818,8 @@ private:
         }
         if (items.empty()) {
             g.setColour(col::muted); g.setFont(Fonts::get().label(13.f));
-            g.drawText("No presets match these filters", juce::Rectangle<float>(x0, top + 40, getWidth() - x0, 30), juce::Justification::centred);
+            g.drawText(family == groups().size() ? "No saved sounds yet: name one on the left and press Save" : "No presets match these filters",
+                       juce::Rectangle<float>(x0, top + 40, getWidth() - x0, 30), juce::Justification::centred);
         }
         // scroll indicator
         if (maxScroll() > 0) {
@@ -765,24 +830,25 @@ private:
         }
     }
 
-    bool matches(int i) {
-        const auto& pr = KazgrunProcessor::presets()[(size_t)i];
-        if (family > 0 && KazgrunProcessor::families()[family - 1] != pr.family) return false;
-        if (favOnly.on && !proc.favourites.contains(pr.name)) return false;
+    bool matches(int i, const KazgrunProcessor::PresetInfo& in) {
+        const auto grps = groups();
+        if (family > 0 && grps[family - 1] != groupOf(in)) return false;
+        if (favOnly.on && !proc.favourites.contains(in.name)) return false;
         const auto q = search.getText().trim().toLowerCase();
-        if (q.isNotEmpty() && !(juce::String(pr.name) + " " + pr.family + " " + KazgrunProcessor::familyKind(pr.family) + " " + pr.tags).toLowerCase().contains(q)) return false;
+        static const char* cls[5] = { "", "uniform", "periodic", "chaotic", "complex" };
+        if (q.isNotEmpty() && !(in.name + " " + in.category + " " + KazgrunProcessor::familyKind(in.category) + " " + in.tags + " " + cls[juce::jlimit(1, 4, in.behaviour)]).toLowerCase().contains(q)) return false;
         const auto d = sigilForPreset(proc, i);
         for (int k = 0; k < 3; ++k) if (heavy[k] && d.w[k] < 0.45f) return false;
-        for (auto& c : character) {
-            if (!c.on) continue;
-            if (c.text == "Repeats") { if (!usesRepeats(pr)) return false; }
-            else if (!juce::String(pr.tags).containsWholeWord(c.text.toLowerCase())) return false;
-        }
-        return true;
+        bool anyClass = false, classOk = false;
+        for (size_t k = 0; k < character.size(); ++k) if (character[k].on) { anyClass = true; classOk |= in.behaviour == (int)k + 1; }
+        return !anyClass || classOk;
     }
     KazgrunProcessor& proc;
     std::function<void()> onChanged;
-    juce::TextEditor search;
+    juce::TextEditor search, saveName;
+    juce::ComboBox saveCat;
+    juce::TextButton saveBtn;
+    juce::String status { "Saves every parameter, as a project does. One file per name; the same sound is never stored twice." };
     std::vector<Check> character;
     Check favOnly;
     bool heavy[3] { false, false, false };
@@ -861,8 +927,9 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
 
     wolfram = card("WOLFRAM LOGIC", "wolfram", col::value);
     {
-        // each unit: its tablet, its rule, and what it does to the sound directly
-        // (unit 1 sieves the harmonics, unit 2 gates the output; swappable in the pop-up)
+        // Units: each unit's tablet, its rule, and what it does to the sound directly
+        // (unit 1 sieves the harmonics, unit 2 gates the output; swappable in the pop-up).
+        // Tone: the rule tone, the automaton every voice plays as its waveform.
         Knob* rule[2]; Knob* act[2];
         for (int u = 0; u < 2; ++u) {
             tablets[u] = wolfram->add<WolframTablet>(p, u);
@@ -870,16 +937,34 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
             act[u] = wolfram->add<Knob>(p, u == 0 ? "ca_sieve" : "ca_gate", u == 0 ? "Sieve" : "Gate", kMainR);
             live.push_back(tablets[u]);
         }
-        wolfram->layout = [this, rule, act](juce::Rectangle<int> b) {
+        auto* tv = wolfram->add<RuleToneView>(p); tv->showWave = false; live.push_back(tv);
+        Knob* tk[4] = { K(wolfram, "rt_rule", "Rule"), K(wolfram, "rt_gold", "Gold"), K(wolfram, "rt_lapis", "Lapis"), K(wolfram, "rt_carn", "Carnelian") };
+        auto* sel = wolfram->add<Segment>(juce::StringArray { "Units", "Tone" });
+        wolfram->header = { sel };
+        auto mode = std::make_shared<int>(0);
+        wolfram->layout = [this, rule, act, tv, tk, mode](juce::Rectangle<int> b) {
             const int half = (b.getWidth() - 32) / 2;
             for (int u = 0; u < 2; ++u) {
                 const int x = 16 + u * half;
                 tablets[u]->setBounds(x, 54, 100, b.getHeight() - 70);
                 rule[u]->setBounds(x + 106, 74, 72, Knob::cellHeight(kMainR));
                 act[u]->setBounds(x + 178, 74, 72, Knob::cellHeight(kMainR));
+                tablets[u]->setVisible(*mode == 0); rule[u]->setVisible(*mode == 0); act[u]->setVisible(*mode == 0);
             }
+            tv->setBounds(16, 54, 124, b.getHeight() - 70); tv->setVisible(*mode == 1);
+            const int kw = (b.getWidth() - 16 - 150) / 4;
+            for (int k = 0; k < 4; ++k) { tk[k]->setBounds(150 + k * kw, 74, kw, Knob::cellHeight(kMainR)); tk[k]->setVisible(*mode == 1); }
         };
-        wolfram->painter = [this](juce::Graphics& g) {
+        wolfram->painter = [this, mode](juce::Graphics& g) {
+            if (*mode == 1) {
+                g.setColour(col::value); g.setFont(Fonts::get().title(12.f));
+                g.drawText("RULE TONE", 156, 52, 200, 18, juce::Justification::centredLeft);
+                g.setColour(col::muted); g.setFont(Fonts::get().value(11.f));
+                const int r = (int)rawParam(proc, "rt_rule");
+                g.drawText(param(proc, "rt_mode").getCurrentValueAsText() + dot + kz::ruleClassName(kz::ruleClass(r)),
+                           156, wolfram->getHeight() - 26, 300, 16, juce::Justification::centredLeft);
+                return;
+            }
             const int half = (wolfram->getWidth() - 32) / 2;
             for (int u = 0; u < 2; ++u) {
                 const int x = 16 + u * half;
@@ -891,7 +976,16 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
                            x + 112, wolfram->getHeight() - 26, 140, 16, juce::Justification::centredLeft);
             }
         };
-        wolfram->onExpand = [this] { togglePopup("wolfram"); };
+        sel->onChange = [this, mode](int i) { *mode = i; wolfram->resized(); wolfram->repaint(); };
+        // show the tone when a preset plays it, the units when it does not
+        auto follow = [this, sel] {
+            const bool toneOn = rawParam(proc, "rt_gold") + rawParam(proc, "rt_lapis") + rawParam(proc, "rt_carn") > 0.001f;
+            if ((toneOn ? 1 : 0) != sel->getSelected()) sel->setSelected(toneOn ? 1 : 0);
+        };
+        for (auto* id : { "rt_gold", "rt_lapis", "rt_carn" })
+            followAtts.push_back(std::make_unique<juce::ParameterAttachment>(param(proc, id), [follow](float) { follow(); }, nullptr));
+        follow();
+        wolfram->onExpand = [this, mode] { togglePopup(*mode == 1 ? "tone" : "wolfram"); };
     }
 
     vf = card("FILTER & BODY", "filter", col::value);
@@ -1086,7 +1180,16 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
         }
         pp->rows.push_back({ "SIEVE", "", { K("ca_sieve", "Amount"), S("ca_sieve_unit"), K("ca_sieve_res", "Focus"), K("ca_sieve_glide", "Glide"),
                                             N("ca_sieve_oct"), T("ca_sieve_root", "Keep root") } });
-        pp->rows.push_back({ "GATE", "", { K("ca_gate", "Depth"), S("ca_gate_unit"), K("ca_gate_shape", "Softness"), K("ca_gate_stereo", "Stereo") } });
+        pp->rows.push_back({ "GATE", "", { K("ca_gate", "Depth"), S("ca_gate_unit"), K("ca_gate_shape", "Softness"), K("ca_gate_filter", "Filter") } });
+        pp->header = { T("rule_distinct", "16 musical rules") };
+    } else if (key == "tone") {
+        pp = std::make_unique<Popup>(p, key, "RULE TONE", "wolfram");
+        auto* tv = pp->own<RuleToneView>(p); live.push_back(tv);
+        pp->graph = tv; pp->graphH = 140;
+        pp->header = { T("rule_distinct", "16 musical rules") };
+        pp->rows.push_back({ "RULE", "wolfram", { K("rt_rule", "Rule"), pp->own<RuleGlyph>(p, "rt_rule"), K("rt_width", "Width"), S("rt_mode"), S("rt_seed") } });
+        pp->rows.push_back({ "MOTION", "", { K("rt_step", "Step"), K("rt_morph", "Morph"), K("rt_tilt", "Brightness") } });
+        pp->rows.push_back({ "CORES", "", { K("rt_gold", "Gold"), K("rt_lapis", "Lapis"), K("rt_carn", "Carnelian") } });
     } else if (key == "arp") {
         pp = std::make_unique<Popup>(p, key, "ARPEGGIATOR", "arp");
         auto* av = pp->own<ArpView>(p); live.push_back(av);
@@ -1095,7 +1198,7 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
         pp->header = { T("arp_on", "Arp"), T("arp_latch", "Latch") };
         pp->rows.push_back({ "ARP", "arp", { D("arp_mode"), D("arp_rate"), N("arp_octaves"), K("arp_gate", "Gate"), K("arp_swing", "Swing") } });
         pp->rows.push_back({ "HITS", "", { N("arp_ratchet"), K("arp_ratchet_decay", "Fade"), K("arp_ratchet_pitch", "Pitch step"), S("arp_ratchet_src") } });
-        pp->rows.push_back({ "RULE", "wolfram", { N("arp_rule"), pp->own<RuleGlyph>(p, "arp_rule"), D("arp_rule_seed") } });
+        pp->rows.push_back({ "RULE", "wolfram", { N("arp_rule"), pp->own<RuleGlyph>(p, "arp_rule"), N("arp_rule_cell"), D("arp_rule_seed"), T("rule_distinct", "16 rules") } });
         pp->rows.push_back({ "DRIVES", "", { K("arp_r_accent", "Accent"), K("arp_r_pitch", "Pitch"), K("arp_r_gate", "Gate"), K("arp_r_pan", "Pan"),
                                              K("arp_r_echo", "Echo throw"), K("arp_r_cutoff", "Cutoff") } });
     } else if (key == "rpt") {
@@ -1106,7 +1209,7 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
         pp->header = { T("rpt_on", "Repeats") };
         pp->rows.push_back({ "REPEATS", "arp", { N("rpt_count"), D("rpt_rate"), K("rpt_gate", "Gate"), K("rpt_swing", "Swing"), K("rpt_decay", "Fade"), K("rpt_pitch", "Pitch step") } });
         pp->rows.push_back({ "STEPS", "", { S("rpt_seq") } });
-        pp->rows.push_back({ "RULE", "wolfram", { N("rpt_rule"), pp->own<RuleGlyph>(p, "rpt_rule"), D("rpt_rule_seed") } });
+        pp->rows.push_back({ "RULE", "wolfram", { N("rpt_rule"), pp->own<RuleGlyph>(p, "rpt_rule"), N("rpt_rule_cell"), D("rpt_rule_seed"), T("rule_distinct", "16 rules") } });
         pp->rows.push_back({ "DRIVES", "", { K("rpt_r_accent", "Accent"), K("rpt_r_pitch", "Pitch"), K("rpt_r_gate", "Gate"), K("rpt_r_pan", "Pan"),
                                              K("rpt_r_echo", "Echo throw"), K("rpt_r_cutoff", "Cutoff") } });
     } else if (key.startsWith("fx")) {

@@ -34,6 +34,7 @@ struct Voice {
     Svf vf[2][2];  // [stage][channel]
     ModalBody body;
     HarmonicSieve sieve;
+    RuleTone rt;
 
     float gPrev = 0, lPrev = 0, cPrev = 0;
     float follow[3] = {}, accAbs[3] = {};
@@ -138,6 +139,10 @@ public:
     std::atomic<uint32_t> repeatPattern { 0xffffffffu };
     // rows of the two rule lanes (newest last), for the GUI
     std::atomic<uint32_t> laneRows[2][16];
+    // rule tone of the newest voice: its last 16 rows and one cycle of its wave
+    std::atomic<uint32_t> toneRows[16];
+    std::atomic<float> toneWave[64];
+    std::atomic<int> toneWidth { 16 };
     std::atomic<int> laneRule[2];   // which repeat hits the sequence lets through (newest note)
     // summed matrix offset per destination of the newest voice (amount x source, about -1..1)
     std::atomic<float> modView[NUM_DESTS];
@@ -208,6 +213,7 @@ private:
     float hitCut = 1, hitPan = 0;          // consumed by startVoice
     float throwEnv = 0, throwCoef = 0.999f; // echo throw envelope
     float cellGateL = 1, cellGateR = 1;      // Wolfram cell gate state
+    Svf gateFiltL, gateFiltR;
     void repeatTick(double dBeats);
 
     // Carnelian sources

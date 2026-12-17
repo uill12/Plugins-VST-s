@@ -48,8 +48,27 @@ public:
     static const juce::StringArray& families();
     static juce::String familyKind(const juce::String& family);
     static const std::vector<Preset>& presets();
+    // Wolfram's class of a factory preset's motion: 1 uniform, 2 periodic, 3 chaotic, 4 complex
+    static int behaviourOf(const Preset&);
+
+    // Factory presets first, then the user's. A user preset is the same sound state
+    // the host saves with a project (one file per name, no copies).
+    struct PresetInfo { juce::String name, category, tags; bool user = false; int behaviour = 1; };
+    struct UserPreset { juce::String name, category; int behaviour = 1; juce::File file; };
+    std::vector<UserPreset> userPresets;
+    int numPresets() const { return (int)presets().size() + (int)userPresets.size(); }
+    PresetInfo presetInfo(int index) const;
     void loadPreset(int index);
     int currentPreset = 0;
+    static juce::File userPresetDir();
+    void scanUserPresets();
+    // Saves the current sound under name; returns an empty string, or why it was not saved.
+    juce::String saveUserPreset(const juce::String& name, const juce::String& category);
+    void deleteUserPreset(int index);
+    // the sound alone (every parameter and the preset name), as written to a project or a preset file
+    juce::ValueTree soundState();
+    void applySoundState(const juce::ValueTree&);
+    int behaviourOfLive();
 
     // editor-only state, kept with the plugin state
     std::atomic<int> midiNotesIn { 0 };   // note-ons received, for the MIDI activity lamp

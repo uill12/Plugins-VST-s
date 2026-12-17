@@ -12,7 +12,7 @@
 
 #define KZ_PARAMS(X) \
 /* ---- Global ---- */ \
-X(MASTER_GAIN,  "master_gain",  "Master",        F, -60.f, 6.f,   -6.f,  0.f,  "dB") \
+X(MASTER_GAIN,  "master_gain",  "Master",        F, -60.f, 12.f,   -6.f,  0.f,  "dB") \
 X(VOICES,       "voices",       "Voices",        I, 1.f,   32.f,  16.f,  0.f,  "") \
 X(PLAY_MODE,    "play_mode",    "Play mode",     C, 0.f,   2.f,   0.f,   0.f,  "Poly|Mono|Legato") \
 X(GLIDE,        "glide",        "Glide",         F, 0.f,   2.f,   0.f,   0.2f, "s") \
@@ -234,7 +234,21 @@ X(CA_GATE,        "ca_gate",        "Cell gate", F, 0.f, 1.f, 0.f, 0.f, "%") \
 X(CA_GATE_UNIT,   "ca_gate_unit",   "Gate unit", C, 0.f, 1.f, 1.f, 0.f, "Unit 1|Unit 2") \
 X(CA_GATE_SHAPE,  "ca_gate_shape",  "Gate softness", F, 0.f, 1.f, 0.2f, 0.f, "%") \
 X(CA_GATE_STEREO, "ca_gate_stereo", "Gate stereo", F, 0.f, 1.f, 0.f, 0.f, "%") \
-X(CA_SIEVE_OCT,   "ca_sieve_oct",   "Sieve octave", I, -3.f, 1.f, 0.f, 0.f, "")
+X(CA_SIEVE_OCT,   "ca_sieve_oct",   "Sieve octave", I, -3.f, 1.f, 0.f, 0.f, "") \
+X(ARP_RULE_CELL,  "arp_rule_cell",  "Arp lane cell", I, 0.f, 15.f, 8.f, 0.f, "") \
+X(RPT_RULE_CELL,  "rpt_rule_cell",  "Repeat lane cell", I, 0.f, 15.f, 8.f, 0.f, "") \
+X(CA_GATE_FILTER, "ca_gate_filter", "Gate filter", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RULE_DISTINCT,  "rule_distinct",  "Musical rules only", B, 0.f, 1.f, 1.f, 0.f, "") \
+X(RT_RULE,  "rt_rule",  "Rule tone rule", I, 0.f, 255.f, 30.f, 0.f, "") \
+X(RT_WIDTH, "rt_width", "Rule tone width", I, 8.f, 32.f, 16.f, 0.f, "") \
+X(RT_MODE,  "rt_mode",  "Rule tone mode", C, 0.f, 1.f, 0.f, 0.f, "Wave|Spectrum") \
+X(RT_SEED,  "rt_seed",  "Rule tone seed", C, 0.f, 2.f, 0.f, 0.f, "Centre|Random|Note") \
+X(RT_STEP,  "rt_step",  "Rule tone step", F, 1.f, 256.f, 16.f, 16.f, "cyc") \
+X(RT_MORPH, "rt_morph", "Rule tone morph", F, 0.f, 1.f, 0.5f, 0.f, "%") \
+X(RT_TILT,  "rt_tilt",  "Rule tone brightness", F, 0.f, 1.f, 0.5f, 0.f, "%") \
+X(RT_GOLD,  "rt_gold",  "Rule into Gold", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RT_LAPIS, "rt_lapis", "Rule into Lapis", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RT_CARN,  "rt_carn",  "Rule into Carnelian", F, 0.f, 1.f, 0.f, 0.f, "%")
 
 #define KZ_LFO(X, n) \
 X(LFO##n##_SHAPE,  "lfo" #n "_shape",  "LFO " #n " shape", C, 0.f, 5.f, 0.f, 0.f, "Sine|Triangle|Saw|Square|Sample and hold|Smooth random") \

@@ -1,4 +1,4 @@
-// Renders every factory preset with a phrase that suits its family, writes one
+// Renders every factory preset with a phrase that suits its category, writes one
 // WAV per preset plus a tour file, and prints level, brightness, low-end share
 // and envelope figures so the families can be compared.
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -18,9 +18,9 @@ std::vector<Note> phraseFor(const juce::String& fam, bool arp) {
         return v;
     }
     if (probe) { v.push_back({ 48, 0.0, 1.6 }); v.push_back({ 67, 2.0, 3.6 }); return v; }
-    if (fam == "Undertow") { const int n[] = { 36, 36, 43, 41, 39, 36 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.5, i * 0.5 + 0.42 }); }
-    else if (fam == "Spire") { const int n[] = { 72, 74, 76, 79, 76, 74 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.45, i * 0.45 + (i == 5 ? 1.0 : 0.47) }); }
-    else if (fam == "Filament" || fam == "Hollow" || fam == "Corona") {
+    if (fam == "Bass") { const int n[] = { 36, 36, 43, 41, 39, 36 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.5, i * 0.5 + 0.42 }); }
+    else if (fam == "Lead") { const int n[] = { 72, 74, 76, 79, 76, 74 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.45, i * 0.45 + (i == 5 ? 1.0 : 0.47) }); }
+    else if (fam == "Pluck" || fam == "Acoustic" || fam == "Bell") {
         const int n[] = { 60, 64, 67, 72, 67, 64 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.35, i * 0.35 + 0.3 });
         v.push_back({ 48, 2.2, 3.2 }); v.push_back({ 60, 2.2, 3.2 });
     } else for (int n : { 48, 55, 60, 64 }) v.push_back({ n, 0.0, 3.0 });
@@ -34,6 +34,32 @@ int main(int argc, char** argv) {
     const int only = argc > 3 ? juce::String(argv[3]).getIntValue() : -1;
     const juce::File outDir(argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]) : juce::File::getCurrentWorkingDirectory());
     outDir.createDirectory();
+    if (argc > 2 && juce::String(argv[2]) == "usertest") {
+        // user presets: save, overwrite by name, refuse a duplicate sound, reload, delete
+        KazgrunProcessor proc;
+        const int nf = (int)KazgrunProcessor::presets().size();
+        auto snapshot = [&] { std::vector<float> v; for (auto* p : proc.getParameters()) v.push_back(p->getValue()); return v; };
+        proc.loadPreset(5);
+        const auto ref = snapshot();
+        auto r1 = proc.saveUserPreset("Test Sound", "Bass");
+        auto r2 = proc.saveUserPreset("Test Sound", "Bass");
+        auto r3 = proc.saveUserPreset("Copy Of It", "Lead");
+        proc.loadPreset(40);
+        auto r4 = proc.saveUserPreset("Other Sound", "Bell");
+        auto r5 = proc.saveUserPreset("Deep Sub", "Bass");
+        std::printf("save: [%s] overwrite: [%s] duplicate: [%s] second: [%s] factory name: [%s] users: %d\n", r1.toRawUTF8(), r2.toRawUTF8(), r3.toRawUTF8(),
+                    r4.toRawUTF8(), r5.toRawUTF8(), (int)proc.userPresets.size());
+        int idx = -1; for (int i = nf; i < proc.numPresets(); ++i) if (proc.presetInfo(i).name == "Test Sound") idx = i;
+        proc.loadPreset(idx);
+        const auto back = snapshot(); int diff = 0; for (size_t i = 0; i < ref.size(); ++i) if (std::abs(ref[i] - back[i]) > 1e-6f) ++diff;
+        std::printf("reload Test Sound: %d parameters differ; current %s, class %d\n", diff, proc.presetInfo(proc.currentPreset).name.toRawUTF8(), proc.presetInfo(idx).behaviour);
+        juce::MemoryBlock mb; proc.getStateInformation(mb);
+        KazgrunProcessor other; other.setStateInformation(mb.getData(), (int)mb.getSize());
+        std::printf("project state restores preset: %s\n", other.presetInfo(other.currentPreset).name.toRawUTF8());
+        proc.deleteUserPreset(idx);
+        std::printf("after delete: %d user presets\n", (int)proc.userPresets.size());
+        return 0;
+    }
     const double sr = 48000.0; const int block = 256; const double len = 5.0;
     const int total = (int)(sr * len);
     juce::AudioBuffer<float> tour(2, total * (int)KazgrunProcessor::presets().size());
