@@ -148,5 +148,25 @@ int main(int argc, char** argv) {
             render(("07_repeats_" + std::to_string(seq)).c_str(), *e, ev, 7.0, sr, out); delete e;
         }
     }
+    { // 8: rule lanes: the same phrase through rules 30, 90 and 110 with every target on;
+      // arp (with echo throw while echo is off) and note repeats
+        for (int rule : { 30, 90, 110 }) {
+            Engine* e = fresh();
+            e->setParam(P_ARP_ON, 1); e->setParam(P_ARP_MODE, 5); e->setParam(P_ARP_OCTAVES, 2); e->setParam(P_ARP_RATE, 3);
+            e->setParam(P_ARP_RULE, (float)rule); e->setParam(P_ARP_RATCHET, 3); e->setParam(P_ARP_RATCHET_SRC, 1);
+            e->setParam(P_ARP_R_ACCENT, 1); e->setParam(P_ARP_R_PITCH, 7); e->setParam(P_ARP_R_GATE, 1); e->setParam(P_ARP_R_PAN, 1);
+            e->setParam(P_ARP_R_ECHO, 1); e->setParam(P_ARP_R_CUTOFF, 1);
+            e->setParam(P_ENV_AMP_D, 0.2f); e->setParam(P_ENV_AMP_S, 0.2f); e->setParam(P_ENV_AMP_R, 0.15f);
+            std::vector<Ev> ev; add(ev, chord({50, 53, 57, 60}, 0.0, 4.0));
+            render(("08_arp_rule_" + std::to_string(rule)).c_str(), *e, ev, 6.0, sr, out); delete e;
+            e = fresh();
+            e->setParam(P_RPT_ON, 1); e->setParam(P_RPT_COUNT, 16); e->setParam(P_RPT_RATE, 3); e->setParam(P_RPT_SEQ, 1);
+            e->setParam(P_RPT_RULE, (float)rule); e->setParam(P_RPT_RULE_SEED, 2);
+            e->setParam(P_RPT_R_ACCENT, 1); e->setParam(P_RPT_R_PITCH, 12); e->setParam(P_RPT_R_GATE, 1); e->setParam(P_RPT_R_PAN, 1);
+            e->setParam(P_RPT_R_ECHO, 0.7f); e->setParam(P_RPT_R_CUTOFF, -1); e->setParam(P_ECHO_ON, 1);
+            std::vector<Ev> ev2; add(ev2, chord({48}, 0.0, 2.2)); add(ev2, chord({55}, 2.5, 4.5));
+            render(("08_rpt_rule_" + std::to_string(rule)).c_str(), *e, ev2, 6.0, sr, out); delete e;
+        }
+    }
     return 0;
 }

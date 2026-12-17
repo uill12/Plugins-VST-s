@@ -146,7 +146,7 @@ X(ARP_LATCH,   "arp_latch",   "Arp latch", B, 0.f, 1.f, 0.f, 0.f, "") \
 X(ARP_RATCHET,       "arp_ratchet",       "Repeats", I, 1.f, 8.f, 1.f, 0.f, "") \
 X(ARP_RATCHET_DECAY, "arp_ratchet_decay", "Repeat decay", F, 0.f, 1.f, 0.3f, 0.f, "%") \
 X(ARP_RATCHET_PITCH, "arp_ratchet_pitch", "Repeat pitch step", I, -12.f, 12.f, 0.f, 0.f, "st") \
-X(ARP_RATCHET_SRC,   "arp_ratchet_src",   "Repeat trigger", C, 0.f, 3.f, 0.f, 0.f, "Always|Wolfram 1|Wolfram 2|Random") \
+X(ARP_RATCHET_SRC,   "arp_ratchet_src",   "Repeat trigger", C, 0.f, 3.f, 0.f, 0.f, "Always|Rule|Rule inverse|Random") \
 /* ---- Effects ---- */ \
 X(FX_ORDER, "fx_order", "Effect order", I, 0.f, 719.f, 0.f, 0.f, "") \
 X(FORGE_ON,    "forge_on",    "Forge", B, 0.f, 1.f, 0.f, 0.f, "") \
@@ -205,8 +205,25 @@ X(RPT_RATE,  "rpt_rate",  "Repeat rate", C, 0.f, 5.f, 3.f, 0.f, "1/4|1/8|1/8T|1/
 X(RPT_DECAY, "rpt_decay", "Repeat fade", F, 0.f, 1.f, 0.35f, 0.f, "%") \
 X(RPT_PITCH, "rpt_pitch", "Repeat pitch step", I, -12.f, 12.f, 0.f, 0.f, "st") \
 X(RPT_GATE,  "rpt_gate",  "Repeat gate", F, 0.05f, 1.f, 0.5f, 0.f, "%") \
-X(RPT_SEQ,   "rpt_seq",   "Repeat sequence", C, 0.f, 3.f, 0.f, 0.f, "All|Wolfram 1|Wolfram 2|Random") \
-X(RPT_SWING, "rpt_swing", "Repeat swing", F, 0.f, 1.f, 0.f, 0.f, "%")
+X(RPT_SEQ,   "rpt_seq",   "Repeat sequence", C, 0.f, 3.f, 0.f, 0.f, "All|Rule|Rule inverse|Random") \
+X(RPT_SWING, "rpt_swing", "Repeat swing", F, 0.f, 1.f, 0.f, 0.f, "%") \
+/* ---- Rule lanes: the arp and the repeats each run their own elementary automaton ---- */ \
+X(ARP_RULE,      "arp_rule",      "Arp rule", I, 0.f, 255.f, 30.f, 0.f, "") \
+X(ARP_RULE_SEED, "arp_rule_seed", "Arp rule seed", C, 0.f, 3.f, 0.f, 0.f, "Centre|Random|Note|Flow") \
+X(ARP_R_ACCENT,  "arp_r_accent",  "Arp rule accent", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(ARP_R_PITCH,   "arp_r_pitch",   "Arp rule pitch", I, -12.f, 12.f, 0.f, 0.f, "st") \
+X(ARP_R_GATE,    "arp_r_gate",    "Arp rule gate", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(ARP_R_PAN,     "arp_r_pan",     "Arp rule pan", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(ARP_R_ECHO,    "arp_r_echo",    "Arp rule echo throw", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(ARP_R_CUTOFF,  "arp_r_cutoff",  "Arp rule cutoff", F, -1.f, 1.f, 0.f, 0.f, "%") \
+X(RPT_RULE,      "rpt_rule",      "Repeat rule", I, 0.f, 255.f, 30.f, 0.f, "") \
+X(RPT_RULE_SEED, "rpt_rule_seed", "Repeat rule seed", C, 0.f, 3.f, 0.f, 0.f, "Centre|Random|Note|Flow") \
+X(RPT_R_ACCENT,  "rpt_r_accent",  "Repeat rule accent", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RPT_R_PITCH,   "rpt_r_pitch",   "Repeat rule pitch", I, -12.f, 12.f, 0.f, 0.f, "st") \
+X(RPT_R_GATE,    "rpt_r_gate",    "Repeat rule gate", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RPT_R_PAN,     "rpt_r_pan",     "Repeat rule pan", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RPT_R_ECHO,    "rpt_r_echo",    "Repeat rule echo throw", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(RPT_R_CUTOFF,  "rpt_r_cutoff",  "Repeat rule cutoff", F, -1.f, 1.f, 0.f, 0.f, "%")
 
 #define KZ_LFO(X, n) \
 X(LFO##n##_SHAPE,  "lfo" #n "_shape",  "LFO " #n " shape", C, 0.f, 5.f, 0.f, 0.f, "Sine|Triangle|Saw|Square|Sample and hold|Smooth random") \

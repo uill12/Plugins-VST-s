@@ -974,7 +974,7 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
             followAtts.push_back(std::make_unique<juce::ParameterAttachment>(param(proc, id), [follow](float) { follow(); }, nullptr));
         show(0);
         follow();
-        arp->onExpand = [this] { togglePopup("arp"); };
+        arp->onExpand = [this, sel] { togglePopup(sel->getSelected() == 1 ? "rpt" : "arp"); };
     }
 
     fx = std::make_unique<FxRack>(p, [this](int i) { togglePopup("fx" + juce::String(i)); });
@@ -1081,15 +1081,27 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
                                                               K(b + "_rate", "Free rate"), S(b + "_seed"), K(b + "_mutate", "Mutate"), K(b + "_tap", "Tap cell"), K(b + "_window", "Window") } });
         }
     } else if (key == "arp") {
-        pp = std::make_unique<Popup>(p, key, "ARP & REPEATS", "arp");
+        pp = std::make_unique<Popup>(p, key, "ARPEGGIATOR", "arp");
         auto* av = pp->own<ArpView>(p); live.push_back(av);
-        pp->graph = av; pp->graphH = 100;
-        pp->header = { T("arp_on", "Arp"), T("arp_latch", "Latch"), T("rpt_on", "Repeats") };
+        auto* lv = pp->own<LaneView>(p, 0); live.push_back(lv);
+        pp->graph = pp->own<WithLane>(*av, *lv); pp->graphH = 100;
+        pp->header = { T("arp_on", "Arp"), T("arp_latch", "Latch") };
         pp->rows.push_back({ "ARP", "arp", { D("arp_mode"), D("arp_rate"), N("arp_octaves"), K("arp_gate", "Gate"), K("arp_swing", "Swing") } });
-        pp->rows.push_back({ "ARP HITS", "", { N("arp_ratchet"), K("arp_ratchet_decay", "Fade"), K("arp_ratchet_pitch", "Pitch step"), S("arp_ratchet_src") } });
+        pp->rows.push_back({ "HITS", "", { N("arp_ratchet"), K("arp_ratchet_decay", "Fade"), K("arp_ratchet_pitch", "Pitch step"), S("arp_ratchet_src") } });
+        pp->rows.push_back({ "RULE", "wolfram", { N("arp_rule"), pp->own<RuleGlyph>(p, "arp_rule"), D("arp_rule_seed") } });
+        pp->rows.push_back({ "DRIVES", "", { K("arp_r_accent", "Accent"), K("arp_r_pitch", "Pitch"), K("arp_r_gate", "Gate"), K("arp_r_pan", "Pan"),
+                                             K("arp_r_echo", "Echo throw"), K("arp_r_cutoff", "Cutoff") } });
+    } else if (key == "rpt") {
+        pp = std::make_unique<Popup>(p, key, "NOTE REPEATS", "wolfram");
         auto* rv = pp->own<RepeatView>(p); live.push_back(rv);
-        pp->rows.push_back({ "REPEATS", "wolfram", { N("rpt_count"), D("rpt_rate"), S("rpt_seq"), K("rpt_decay", "Fade"), K("rpt_pitch", "Pitch step"),
-                                                     K("rpt_gate", "Gate"), K("rpt_swing", "Swing") }, rv });
+        auto* lv = pp->own<LaneView>(p, 1); live.push_back(lv);
+        pp->graph = pp->own<WithLane>(*rv, *lv); pp->graphH = 100;
+        pp->header = { T("rpt_on", "Repeats") };
+        pp->rows.push_back({ "REPEATS", "arp", { N("rpt_count"), D("rpt_rate"), K("rpt_gate", "Gate"), K("rpt_swing", "Swing"), K("rpt_decay", "Fade"), K("rpt_pitch", "Pitch step") } });
+        pp->rows.push_back({ "STEPS", "", { S("rpt_seq") } });
+        pp->rows.push_back({ "RULE", "wolfram", { N("rpt_rule"), pp->own<RuleGlyph>(p, "rpt_rule"), D("rpt_rule_seed") } });
+        pp->rows.push_back({ "DRIVES", "", { K("rpt_r_accent", "Accent"), K("rpt_r_pitch", "Pitch"), K("rpt_r_gate", "Gate"), K("rpt_r_pan", "Pan"),
+                                             K("rpt_r_echo", "Echo throw"), K("rpt_r_cutoff", "Cutoff") } });
     } else if (key.startsWith("fx")) {
         const int i = key.getLastCharacters(1).getIntValue();
         static const char* names[6] = { "FORGE", "CHOIR", "ECHO", "HALL", "TILT", "SEAL" };
@@ -1132,7 +1144,7 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
         pp->rows.push_back({ "PLAY", "key", { K("glide", "Glide"), K("drift", "Drift"), K("bend_range", "Bend") } });
     }
     if (pp) {
-        const bool right = key == "vf" || key == "env" || key == "lfo" || key == "arp" || key == "settings" || key == "matrix" || key == "presets" || key == "audio";
+        const bool right = key == "vf" || key == "env" || key == "lfo" || key == "arp" || key == "rpt" || key == "settings" || key == "matrix" || key == "presets" || key == "audio";
         pp->maxW = right ? 590 : 512;
         pp->fit();
     }
@@ -1173,7 +1185,7 @@ void Content::placePopup(Popup& pp) {
     auto it = proc.popupPos.find(pp.key);
     if (it != proc.popupPos.end()) pp.setTopLeftPosition(it->second);
     else {
-        const bool rightSide = pp.key == "vf" || pp.key == "env" || pp.key == "lfo" || pp.key == "arp" || pp.key == "settings" || pp.key == "matrix" || pp.key == "presets" || pp.key == "audio";
+        const bool rightSide = pp.key == "vf" || pp.key == "env" || pp.key == "lfo" || pp.key == "arp" || pp.key == "rpt" || pp.key == "settings" || pp.key == "matrix" || pp.key == "presets" || pp.key == "audio";
         if (pp.key.startsWith("fx")) {
             const int i = pp.key.getLastCharacters(1).getIntValue();
             int order[6]; kz::decodeOrder((int)rawParam(proc, "fx_order"), order);

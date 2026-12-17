@@ -41,19 +41,37 @@ Render the demo patches: `build/kz_render <output folder>`.
 Each voice ends in a Body stage after the voice filter: eight tuned resonators shaped as
 Wood, String, Tube, Glass, Metal or Box, driven by the voice and struck by a short pick at
 note start (controls in the Filter & Body pop-up). The 120 factory presets (in
-`plugin/Presets.cpp`) sit in 12 families of 10, each with an evocative name, a plain sound
+`plugin/Presets.cpp`) sit in 12 families of 10 deliberately different archetypes, each with an evocative name, a plain sound
 type ("Undertow · bass"), its own colour, sigil and motif in the browser. Effects are used
 only where they help a sound. Preset loudness is matched by a per-preset trim (measured with
 `kz_presets`, 90th percentile of 400 ms windows, target -14 dB). The master gain sits before
 the effects, so a trim also changes how hard Forge and Seal are driven.
 
-## Arp and note repeats
+## Arp, note repeats and rule lanes
 
-The Arp & Repeats card has two sections. Arp is the arpeggiator (with Rule mode and
-Wolfram hit triggers). Repeats replays each played note when the arp is off: Count hits at
-a Rate, each quieter by Fade and shifted by Pitch step semitones. The Sequence chooses which
-hits sound: All, the current row of Wolfram unit 1 or 2 (cell tap + k), or Random. The played
-note and every hit are gated by Gate, and the last step rings while the key is held.
+The Arp & Repeats card has two sections, each with its own pop-up. Arp is the arpeggiator.
+Repeats replays each played note when the arp is off: Count hits at a Rate, each quieter by
+Fade and shifted by Pitch step semitones; the played note and every hit are gated by Gate,
+and the last step rings while the key is held.
+
+Each section runs its own rule lane: an elementary cellular automaton (16 cells, wrapping)
+with a chosen rule number (0-255, shown as its eight neighbourhood patterns, click one to
+flip it) and seed (Centre, Random, Note, or Flow to keep evolving across notes). The lane
+steps once per hit, and cells around the centre decide what each hit does:
+
+| cell | drives |
+|------|--------|
+| c    | whether the hit sounds (Steps or Repeat trigger set to Rule / Rule inverse); arp Rule mode picks notes from cells c..c+3 |
+| c+1  | accent (louder, or quieter when the cell is empty) |
+| c-1  | pitch step (+/- semitones) |
+| c+2  | long or short gate |
+| c-2..c | pan position |
+| c+3  | echo throw: the hit is sent to the echo (opens the echo even when it is off) |
+| live cells in the row | filter cutoff (up to +/-3 octaves) |
+
+The Drives knobs set how much of each is applied, so rule 90 (Sierpinski), 30 (chaos),
+110 (universal) or 184 (traffic) each give a recognisable pattern of accents, pitches,
+lengths and positions.
 
 ## Fonts
 

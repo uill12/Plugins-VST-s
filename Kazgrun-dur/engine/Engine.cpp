@@ -14,6 +14,8 @@ Engine::Engine() {
     }
     for (auto& a : orbLevel) a.store(0.f);
     for (auto& u : wolframRows) for (auto& r : u) r.store(0);
+    for (auto& u : laneRows) for (auto& r : u) r.store(0);
+    for (auto& r : laneRule) r.store(30);
     for (auto& m : modView) m.store(0.f);
     for (int i = 0; i < kGrainView; ++i) { grainX[i].store(-1.f); grainY[i].store(0.f); grainPan[i].store(0.5f); }
     // starter routes, all at zero depth: raise mm1..mm4 to hear them
@@ -40,6 +42,8 @@ void Engine::prepare(double sampleRate, int maxBlockSize) {
     smoothCoef = std::exp(-1.f / (0.02f * (float)sr / kControlBlock));   // ~20 ms
     for (int i = 0; i < 2; ++i) { ca[i].rng.seed(0xA5A5 + i * 77); ca[i].width = 16; ca[i].seedCentre(); }
     for (int i = 0; i < 3; ++i) globalLfo[i].rng.seed(0x1234 + i);
+    for (int i = 0; i < 2; ++i) { lanes[i].u.rng.seed(0x5EED + i * 131); lanes[i].u.seedCentre(); }
+    throwCoef = std::exp(-1.f / (0.18f * (float)sr));   // echo throw lasts about a hit
     reset();
 }
 
@@ -169,6 +173,7 @@ Voice* Engine::allocateVoice() {
 void Engine::startVoice(Voice& v, int note, float vel, bool retrigger) {
     const bool fresh = !v.active();
     v.note = note; v.velocity = vel; v.gateOn = true; v.age = ++ageCounter;
+    v.ruleCut = hitCut; v.rulePan = hitPan;
     v.targetPitch = (float)note;
     if (fresh || retrigger) {
         v.pitch = (cur[P_GLIDE] > 0.0005f) ? lastPitch : (float)note;
@@ -208,7 +213,7 @@ void Engine::internalNoteOn(int note, float vel) {
     if (mode == 0) {
         Voice* v = allocateVoice();
         if (v->active() && v->amp.value > 0.001f) {
-            v->stealing = true; v->pendingNote = note; v->pendingVel = vel;
+            v->stealing = true; v->pendingNote = note; v->pendingVel = vel; v->pendingCut = hitCut; v->pendingPan = hitPan;
         } else startVoice(*v, note, vel, true);
         return;
     }
@@ -256,8 +261,35 @@ void Engine::noteOn(int note, float vel) {
         arpVel = vel;
         return;
     }
+    if (cur[P_RPT_ON] > 0.5f) scheduleRepeats(note, vel);   // plays the note as its first hit
+    else internalNoteOn(note, vel);
+}
+
+// ------------------------------------------------------------ rule lanes
+HitShape Engine::shapeHit(int lane, const RuleLane::Hit& h, int note, float vel) const {
+    const int b = lane == 0 ? P_ARP_R_ACCENT : P_RPT_R_ACCENT;   // accent, pitch, gate, pan, echo, cutoff in order
+    const float acc = cur[b], gate = cur[b + 2], pan = cur[b + 3], echoAmt = cur[b + 4], cut = cur[b + 5];
+    HitShape s;
+    s.note = std::clamp(note + (h.pitch ? (int)cur[b + 1] : 0), 0, 127);
+    s.vel = clampf(vel * (h.accent ? 1.f + 0.5f * acc : 1.f - 0.6f * acc), 0.02f, 1.f);
+    s.gateMul = h.gate ? 1.f + gate : 1.f - 0.75f * gate;
+    s.pan = (h.pan * 2.f - 1.f) * pan;
+    s.cutMul = std::exp2(cut * (h.density * 2.f - 1.f) * 3.f);   // up to +-3 octaves
+    s.echo = h.echo ? echoAmt : 0.f;
+    return s;
+}
+
+void Engine::pushLaneRow(int lane) {
+    for (int r = 15; r > 0; --r) laneRows[lane][r].store(laneRows[lane][r - 1].load(std::memory_order_relaxed), std::memory_order_relaxed);
+    laneRows[lane][0].store((uint32_t)(lanes[lane].u.cells & 0xffffu), std::memory_order_relaxed);
+    laneRule[lane].store(lanes[lane].u.rule, std::memory_order_relaxed);
+}
+
+void Engine::noteOnShaped(int note, float vel, float cut, float pan, float echoAmt) {
+    hitCut = cut; hitPan = pan;
     internalNoteOn(note, vel);
-    if (cur[P_RPT_ON] > 0.5f) scheduleRepeats(note, vel);
+    hitCut = 1; hitPan = 0;
+    if (echoAmt > 0) throwEnv = std::max(throwEnv, echoAmt);
 }
 
 // ------------------------------------------------------------ note repeats
@@ -268,40 +300,47 @@ void Engine::scheduleRepeats(int note, float vel) {
     const double step = kRateBeats[std::clamp((int)cur[P_RPT_RATE], 0, 5)];
     const double swing = cur[P_RPT_SWING] * 0.5 * step;
     const int seq = (int)cur[P_RPT_SEQ];
-    // the sequence: hit k sounds when cell (tap + k) of the unit's current row is alive
+    const int rule = (int)cur[P_RPT_RULE];
+    // the lane is (re)seeded by the played note, then steps once per hit
+    RuleLane& lane = lanes[1];
+    lane.start(rule, (int)cur[P_RPT_RULE_SEED], note, vel);
+    RuleLane::Hit hit[16];
+    hit[0] = lane.read(); pushLaneRow(1);
+    for (int k = 1; k < count; ++k) { hit[k] = lane.next(rule); pushLaneRow(1); }
     uint32_t mask = 0xffffffffu;
     if (seq == 1 || seq == 2) {
-        const WolframUnit& u = ca[seq - 1];
         mask = 0;
-        for (int k = 0; k < 16; ++k) if ((u.cells >> ((u.tap + k) % u.width)) & 1ull) mask |= 1u << k;
-        mask |= 1u;   // the played note always sounds
+        for (int k = 0; k < count; ++k) if (hit[k].live == (seq == 1)) mask |= 1u << k;
     } else if (seq == 3) {
-        mask = 1u;
-        for (int k = 1; k < 16; ++k) if (rng.uni() < 0.6f) mask |= 1u << k;
+        mask = 0;
+        for (int k = 0; k < 16; ++k) if (rng.uni() < 0.6f) mask |= 1u << k;
     }
+    mask |= 1u;                              // the played note always sounds
+    if (count > 1) mask |= 1u << (count - 1);  // and the sequence always ends on its last step
     repeatPattern.store(mask, std::memory_order_relaxed);
-    if (count < 2) return;   // nothing to repeat: the note plays as usual
-    const int last = count - 1;
-    mask |= 1u << last;      // the sequence always ends on its last step
+    const HitShape h0 = shapeHit(1, hit[0], note, vel);
+    if (count < 2) { noteOnShaped(h0.note, h0.vel, h0.cutMul, h0.pan, h0.echo); return; }
     auto freeSlot = [this]() -> Repeat* { for (auto& r : repeats) if (r.note < 0) return &r; return nullptr; };
+    const float gate = cur[P_RPT_GATE];
     // the played note becomes the first hit: it is gated like the others, so the
     // repeats are heard even on sounds that sustain; the last step rings while the
     // key is held
+    noteOnShaped(h0.note, h0.vel, h0.cutMul, h0.pan, h0.echo);
     if (Repeat* o = freeSlot()) {
-        o->note = note; o->src = note; o->vel = vel; o->at = rptClock; o->sounding = true; o->hold = false;
-        o->off = rptClock + step * cur[P_RPT_GATE];
+        o->note = h0.note; o->src = note; o->vel = h0.vel; o->at = rptClock; o->sounding = true; o->hold = false;
+        o->off = rptClock + step * std::min(1.f, gate * h0.gateMul);
     }
-    for (int k = 1; k <= last; ++k) {
+    for (int k = 1; k < count; ++k) {
         if (!((mask >> k) & 1u)) continue;
         Repeat* slot = freeSlot();
         if (slot == nullptr) return;
-        slot->note = std::clamp(note + k * (int)cur[P_RPT_PITCH], 0, 127);
-        slot->src = note;
-        slot->vel = vel * std::pow(1.f - cur[P_RPT_DECAY] * 0.85f, (float)k);
+        const HitShape h = shapeHit(1, hit[k], note + k * (int)cur[P_RPT_PITCH], vel * std::pow(1.f - cur[P_RPT_DECAY] * 0.85f, (float)k));
+        slot->note = h.note; slot->src = note; slot->vel = h.vel;
+        slot->cut = h.cutMul; slot->pan = h.pan; slot->echo = h.echo;
         slot->at = rptClock + k * step + ((k & 1) ? swing : 0.0);
-        slot->off = slot->at + step * cur[P_RPT_GATE];
+        slot->off = slot->at + step * std::min(1.f, gate * h.gateMul);
         slot->sounding = false;
-        slot->hold = k == last;
+        slot->hold = k == count - 1;
     }
 }
 
@@ -315,7 +354,7 @@ void Engine::repeatTick(double dBeats) {
         r.note = -1;
     }
     for (auto& r : repeats)
-        if (r.note >= 0 && !r.sounding && rptClock >= r.at) { internalNoteOn(r.note, r.vel); r.sounding = true; }
+        if (r.note >= 0 && !r.sounding && rptClock >= r.at) { noteOnShaped(r.note, r.vel, r.cut, r.pan, r.echo); r.sounding = true; }
 }
 
 void Engine::noteOff(int note, float relVel) {
@@ -358,7 +397,7 @@ void Engine::arpTick(double b0, double b1) {
     arpWasOn = true;
     // note-off of the current hit
     if (arpSounding >= 0 && arpOffAt >= 0 && b1 >= arpOffAt) { arpReleaseCurrent(); arpOffAt = -1; }
-    if (heldCount == 0) { arpStep = -1; arpHitsLeft = 0; return; }
+    if (heldCount == 0) { arpStep = -1; arpHitsLeft = 0; arpFresh = true; return; }
 
     static const double rates[6] = {1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125};
     const double stepBeats = rates[std::clamp((int)cur[P_ARP_RATE], 0, 5)];
@@ -379,6 +418,11 @@ void Engine::arpTick(double b0, double b1) {
         int sorted[128]; std::memcpy(sorted, held, sizeof(int) * (size_t)heldCount);
         const int mode = (int)cur[P_ARP_MODE];
         if (mode != 3) std::sort(sorted, sorted + heldCount);
+        // the arp's rule lane: seeded when a phrase starts, one generation per step
+        const int rule = (int)cur[P_ARP_RULE];
+        if (arpFresh) { lanes[0].start(rule, (int)cur[P_ARP_RULE_SEED], sorted[0], arpVel); arpHit = lanes[0].read(); arpFresh = false; }
+        else arpHit = lanes[0].next(rule);
+        pushLaneRow(0);
         int idx = 0;
         switch (mode) {
             case 0: case 3: idx = arpIndex % total; arpIndex = (arpIndex + 1) % total; break;
@@ -389,7 +433,7 @@ void Engine::arpTick(double b0, double b1) {
                 idx = k < total ? k : period - k; arpIndex = (arpIndex + 1) % period; break;
             }
             case 4: idx = (int)(rng.uni() * total) % total; break;
-            default: { ca[0].step(); idx = (int)(ca[0].bits * (total - 1) + 0.5f) % total; break; }
+            default: idx = (int)(lanes[0].u.bits * (total - 1) + 0.5f) % total; break;
         }
         arpBaseNote = sorted[idx % heldCount] + 12 * (idx / heldCount);
         // Wolfram units clocked by arp steps
@@ -397,11 +441,13 @@ void Engine::arpTick(double b0, double b1) {
         // repeats
         int hits = std::clamp((int)cur[P_ARP_RATCHET], 1, 8);
         switch ((int)cur[P_ARP_RATCHET_SRC]) {
-            case 1: if (ca[0].tapOut < 0.5f) hits = 1; break;
-            case 2: if (ca[1].tapOut < 0.5f) hits = 1; break;
+            case 1: if (!arpHit.live) hits = 1; break;   // Rule: live cells ratchet
+            case 2: if (arpHit.live) hits = 1; break;    // Rule inverse
             case 3: if (rng.uni() < 0.5f) hits = 1; break;
             default: break;
         }
+        arpShape = shapeHit(0, arpHit, arpBaseNote, arpVel);
+        arpBaseNote = arpShape.note;
         arpHitsLeft = hits; arpHitNum = 0;
         arpHitInterval = stepBeats / hits;
         arpNextHit = b1;
@@ -409,10 +455,10 @@ void Engine::arpTick(double b0, double b1) {
     while (arpHitsLeft > 0 && b1 >= arpNextHit) {
         arpReleaseCurrent();
         const int note = std::clamp(arpBaseNote + arpHitNum * (int)cur[P_ARP_RATCHET_PITCH], 0, 127);
-        const float vel = arpVel * std::pow(1.f - cur[P_ARP_RATCHET_DECAY] * 0.8f, (float)arpHitNum);
-        internalNoteOn(note, vel);
+        const float vel = arpShape.vel * std::pow(1.f - cur[P_ARP_RATCHET_DECAY] * 0.8f, (float)arpHitNum);
+        noteOnShaped(note, vel, arpShape.cutMul, arpShape.pan, arpHitNum == 0 ? arpShape.echo : 0.f);
         arpSounding = note;
-        arpOffAt = arpNextHit + arpHitInterval * cur[P_ARP_GATE];
+        arpOffAt = arpNextHit + arpHitInterval * std::min(1.f, cur[P_ARP_GATE] * arpShape.gateMul);
         arpNextHit += arpHitInterval; ++arpHitNum; --arpHitsLeft;
     }
     (void)b0;
@@ -571,7 +617,7 @@ void Engine::computeVoice(Voice& v, float dt) {
         l.lvl1 = P[P_LAPIS_OSC1_LEVEL]; l.lvl2 = P[P_LAPIS_OSC2_LEVEL];
         l.sync = cur[P_LAPIS_SYNC] > 0.5f; l.sub = P[P_LAPIS_SUB]; l.noise = P[P_LAPIS_NOISE]; l.noiseColor = P[P_LAPIS_NOISE_COLOR];
         l.fltMode = (int)cur[P_LAPIS_FLT_TYPE];
-        l.cutoff = P[P_LAPIS_FLT_CUTOFF] * std::exp2(P[P_LAPIS_FLT_KEYTRACK] * (key - 60.f) / 12.f) * v.driftCut;
+        l.cutoff = P[P_LAPIS_FLT_CUTOFF] * std::exp2(P[P_LAPIS_FLT_KEYTRACK] * (key - 60.f) / 12.f) * v.driftCut * v.ruleCut;
         l.res = P[P_LAPIS_FLT_RES]; l.drive = P[P_LAPIS_FLT_DRIVE];
         l.updateFilter(1.f);
     }
@@ -619,7 +665,7 @@ void Engine::computeVoice(Voice& v, float dt) {
     {
         const float cut = P[P_VF_CUTOFF] * std::exp2(P[P_VF_KEYTRACK] * (key - 60.f) / 12.f)
                         * std::exp2(P[P_VF_ENV_AMT] * v.env1.value * 7.f)
-                        * std::exp2(P[P_VF_VEL_AMT] * (v.velocity - 0.5f) * 4.f) * v.driftCut;
+                        * std::exp2(P[P_VF_VEL_AMT] * (v.velocity - 0.5f) * 4.f) * v.driftCut * v.ruleCut;
         v.vfMode = (int)cur[P_VF_TYPE]; v.vf24 = (int)cur[P_VF_SLOPE] == 1; v.vfLadder = cur[P_VF_LADDER] > 0.5f;
         v.vfBypassLapis = (int)cur[P_VF_ROUTE] == 1;
         v.vfDrive = P[P_VF_DRIVE];
@@ -637,7 +683,7 @@ void Engine::computeVoice(Voice& v, float dt) {
     }
     // ---- output gain and pan
     v.velGain = lerp(1.f, v.velocity, cur[P_ENV_AMP_VEL]);
-    const float pan = 0.5f + 0.5f * P[D_PAN];
+    const float pan = 0.5f + 0.5f * clampf(P[D_PAN] + v.rulePan, -1.f, 1.f);
     v.panL = std::sqrt(1.f - pan) * 1.4142f; v.panR = std::sqrt(pan) * 1.4142f;
 }
 
@@ -730,7 +776,7 @@ void Engine::renderVoice(Voice& v, float* L, float* R, int n) {
         v.stealing = false; v.stealGain = 1.f;
         const int pn = v.pendingNote; v.pendingNote = -1;
         v.note = -1; v.amp.kill(); v.env1.kill(); v.env2.kill(); v.ampNow = v.ampPrev = 0;
-        if (pn >= 0) startVoice(v, pn, v.pendingVel, true);
+        if (pn >= 0) { hitCut = v.pendingCut; hitPan = v.pendingPan; startVoice(v, pn, v.pendingVel, true); hitCut = 1; hitPan = 0; }
     } else if (!v.amp.active() && !v.gateOn) {
         v.note = -1;
     }
@@ -747,18 +793,29 @@ void Engine::runFx(float* L, float* R, int n) {
     echo.timeSamples = clampf(echoSec, 0.01f, 2.5f) * (float)sr;
     echo.fb = cur[P_ECHO_FB]; echo.pingpong = cur[P_ECHO_PINGPONG] > 0.5f; echo.damp = cur[P_ECHO_DAMP]; echo.mix = cur[P_ECHO_MIX];
     const int eg = (int)cur[P_ECHO_CA_GATE];
-    const float gateTarget = eg == 0 ? 1.f : ca[eg - 1].tapOut;
+    float gateTarget = eg == 0 ? 1.f : ca[eg - 1].tapOut;
+    // echo throw from the rule lanes: flagged hits are sent to the echo, the rest less
+    // (or not at all at full amount); a throw opens the echo even when it is off
+    const float throwMax = std::max(cur[P_ARP_ON] > 0.5f ? cur[P_ARP_R_ECHO] : 0.f, cur[P_RPT_ON] > 0.5f ? cur[P_RPT_R_ECHO] : 0.f);
+    const bool echoOn = cur[P_ECHO_ON] > 0.5f;
+    if (throwMax > 0 && !echoOn) echo.mix = std::max(echo.mix, 0.35f);
     hall.size = cur[P_HALL_SIZE]; hall.decay = cur[P_HALL_DECAY]; hall.damp = cur[P_HALL_DAMP];
     hall.shim = cur[P_HALL_SHIMMER]; hall.predelay = cur[P_HALL_PREDELAY]; hall.mix = cur[P_HALL_MIX];
     tilt.tilt = cur[P_TILT_TILT]; tilt.lowcut = cur[P_TILT_LOWCUT]; tilt.highcut = cur[P_TILT_HIGHCUT]; tilt.update();
     seal.ceiling = dbToGain(cur[P_SEAL_CEILING]); seal.release = cur[P_SEAL_RELEASE];
 
     int order[6]; decodeOrder((int)cur[P_FX_ORDER], order);
-    const bool on[6] = {cur[P_FORGE_ON] > 0.5f, cur[P_CHOIR_ON] > 0.5f, cur[P_ECHO_ON] > 0.5f,
+    const bool on[6] = {cur[P_FORGE_ON] > 0.5f, cur[P_CHOIR_ON] > 0.5f, echoOn || throwMax > 0,
                         cur[P_HALL_ON] > 0.5f, cur[P_TILT_ON] > 0.5f, cur[P_SEAL_ON] > 0.5f};
     for (int i = 0; i < n; ++i) {
         float l = L[i], r = R[i];
-        echo.gate += 0.01f * (gateTarget - echo.gate);
+        float send = gateTarget;
+        if (throwMax > 0) {
+            const float t = throwEnv / throwMax;   // 1 on a flagged hit, then fades
+            send *= (echoOn ? 1.f - throwMax : 0.f) + throwMax * 1.6f * t;
+            throwEnv *= throwCoef;
+        }
+        echo.gate += 0.01f * (send - echo.gate);
         for (int k = 0; k < 6; ++k) {
             const int fx = order[k];
             if (!on[fx]) continue;

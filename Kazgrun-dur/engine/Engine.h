@@ -53,9 +53,50 @@ struct Voice {
     // voice stealing
     float stealGain = 1; bool stealing = false;
     int pendingNote = -1; float pendingVel = 0;
+    float pendingCut = 1, pendingPan = 0;
+    // per-hit shaping from a rule lane (filter multiplier, pan offset), set at note start
+    float ruleCut = 1, rulePan = 0;
 
     bool active() const { return note >= 0; }
 };
+
+// A rule lane: an elementary automaton (16 cells, wrapping) that steps once per hit
+// of the arp or of note repeats. Neighbouring cells around the centre decide what
+// each hit does, so the rule number is heard directly:
+//   cell c   : the hit sounds (Rule) or rests (Rule inverse)
+//   cell c+1 : accent        cell c-1 : pitch step      cell c+2 : long gate
+//   cell c+3 : echo throw    cells c-2..c : pan         live cells in the row : cutoff
+struct RuleLane {
+    WolframUnit u;
+    struct Hit { bool live = true, accent = false, pitch = false, gate = false, echo = false; float pan = 0.5f, density = 0.5f; };
+    RuleLane() { u.width = 16; u.tap = 8; u.window = 4; u.seedCentre(); }
+    void start(int rule, int seedMode, int note, float vel) {
+        u.rule = rule & 255;
+        switch (seedMode) {
+            case 1: u.seedRandom(); break;
+            case 2: u.seedNote(note, vel * 127.f); break;
+            case 3: if ((u.cells & u.mask()) == 0) u.seedCentre(); break;   // Flow: keep evolving
+            default: u.seedCentre(); break;
+        }
+    }
+    Hit read() const {
+        auto bit = [this](int off) { return ((u.cells >> ((u.tap + off + 16) % 16)) & 1ull) != 0; };
+        Hit h;
+        h.live = bit(0); h.accent = bit(1); h.pitch = bit(-1); h.gate = bit(2); h.echo = bit(3);
+        h.pan = (float)((bit(-2) ? 4 : 0) + (bit(-1) ? 2 : 0) + (bit(0) ? 1 : 0)) / 7.f;
+        uint64_t x = u.cells & u.mask(); int pc = 0; while (x) { x &= x - 1; ++pc; }
+        h.density = (float)pc / 16.f;
+        return h;
+    }
+    Hit next(int rule) {
+        u.rule = rule & 255; u.step();
+        if ((u.cells & u.mask()) == 0) u.seedCentre();   // a rule that dies restarts from the centre
+        return read();
+    }
+};
+
+// What a lane hit does to a note, from the six target amounts.
+struct HitShape { int note; float vel, gateMul, pan, cutMul, echo; };
 
 class Engine {
 public:
@@ -93,7 +134,10 @@ public:
     std::atomic<float> grainX[kGrainView], grainY[kGrainView], grainPan[kGrainView];
     std::atomic<float> outputPeak { 0.f };
     std::atomic<int> arpStepView { -1 };
-    std::atomic<uint32_t> repeatPattern { 0xffffffffu };   // which repeat hits the sequence lets through (newest note)
+    std::atomic<uint32_t> repeatPattern { 0xffffffffu };
+    // rows of the two rule lanes (newest last), for the GUI
+    std::atomic<uint32_t> laneRows[2][16];
+    std::atomic<int> laneRule[2];   // which repeat hits the sequence lets through (newest note)
     // summed matrix offset per destination of the newest voice (amount x source, about -1..1)
     std::atomic<float> modView[NUM_DESTS];
     int activeVoices() const;
@@ -147,13 +191,21 @@ private:
     int arpHitsLeft = 0, arpHitNum = 0, arpBaseNote = -1;
     double arpNextHit = 0, arpHitInterval = 0, arpOffAt = -1;
     int arpSounding = -1; float arpVel = 0.8f;
+    bool arpFresh = true; RuleLane::Hit arpHit; HitShape arpShape {};
     // note repeats: each played note schedules its repeat hits on a free-running beat clock
-    struct Repeat { int note = -1, src = -1; float vel = 0; double at = 0, off = 0; bool sounding = false, hold = false; };
+    struct Repeat { int note = -1, src = -1; float vel = 0, cut = 1, pan = 0, echo = 0; double at = 0, off = 0; bool sounding = false, hold = false; };
     static constexpr int kMaxRepeats = 96;
     Repeat repeats[kMaxRepeats];
     double rptClock = 0;
     bool keyDown[128] = {};
     void scheduleRepeats(int note, float vel);
+    // rule lanes: 0 = arp, 1 = repeats
+    RuleLane lanes[2];
+    HitShape shapeHit(int lane, const RuleLane::Hit& h, int note, float vel) const;
+    void pushLaneRow(int lane);
+    void noteOnShaped(int note, float vel, float cut, float pan, float echo);
+    float hitCut = 1, hitPan = 0;          // consumed by startVoice
+    float throwEnv = 0, throwCoef = 0.999f; // echo throw envelope
     void repeatTick(double dBeats);
 
     // Carnelian sources

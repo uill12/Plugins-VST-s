@@ -563,22 +563,38 @@ private:
 class ArpView : public Graph {
 public:
     using Graph::Graph;
+    // The last eight steps as the arp's rule lane shaped them: height = accent,
+    // width = gate, stacked ticks = ratchets, dot = pitch step.
     void paint(juce::Graphics& g) override {
         well(g);
         const auto r = inner();
         const int step = proc.engine.arpStepView.load(std::memory_order_relaxed);
-        const int reps = (int)rawParam(proc, "arp_ratchet");
+        const int reps = (int)rawParam(proc, "arp_ratchet"), src = (int)rawParam(proc, "arp_ratchet_src");
         const float gate = rawParam(proc, "arp_gate");
+        const float acc = rawParam(proc, "arp_r_accent"), gateAmt = rawParam(proc, "arp_r_gate");
+        const int pitch = (int)rawParam(proc, "arp_r_pitch"), mode = (int)rawParam(proc, "arp_mode");
         const bool on = rawParam(proc, "arp_on") > 0.5f;
         const float bw = r.getWidth() / 8.f;
         for (int i = 0; i < 8; ++i) {
-            const float lvl = (i * 37 % 7) / 7.f * 0.5f + 0.5f;
-            const float h = r.getHeight() * 0.72f * (0.3f + 0.7f * gate * lvl);
-            const auto b = juce::Rectangle<float>(r.getX() + i * bw + 2, r.getBottom() - h, bw - 4, h);
-            const bool cur = step >= 0 && (step & 7) == i;
+            const uint32_t row = proc.engine.laneRows[0][7 - i].load(std::memory_order_relaxed);
+            auto bit = [row](int c) { return ((row >> c) & 1u) != 0; };
+            const bool live = bit(8), accent = bit(9), pitchBit = bit(7), longGate = bit(10);
+            const float lvl = row == 0 ? (i * 37 % 7) / 7.f * 0.5f + 0.5f : (accent ? 1.f : 1.f - 0.6f * acc);
+            const float h = r.getHeight() * 0.72f * (0.3f + 0.7f * lvl);
+            const float gw = juce::jlimit(0.15f, 1.f, gate * (row == 0 ? 1.f : longGate ? 1.f + gateAmt : 1.f - 0.75f * gateAmt));
+            const auto b = juce::Rectangle<float>(r.getX() + i * bw + 2, r.getBottom() - h, juce::jmax(3.f, (bw - 4) * gw), h);
+            const bool cur = i == 7 && step >= 0;
             g.setColour(cur ? col::pointer : col::value.withAlpha(on ? 0.85f : 0.35f)); g.fillRect(b);
-            const int rr = (i % 3 == 0) ? reps : 1;   // repeats shown as stacked ticks above the step
+            const bool ratchet = src == 0 || (src == 1 && live) || (src == 2 && !live) || (src == 3 && (i * 5 % 3) == 0);
+            const int rr = row == 0 ? ((i % 3 == 0) ? reps : 1) : (ratchet ? reps : 1);
             for (int k = 1; k < rr && k < 6; ++k) { g.setColour(col::value.withAlpha(0.8f)); g.fillRect(b.getX(), b.getY() - 4.f * k - 2, b.getWidth(), 2.f); }
+            if (pitch != 0 && pitchBit) { g.setColour(col::ether); g.fillEllipse(b.getCentreX() - 2.5f, r.getY() + 2.f, 5.f, 5.f); }
+        }
+        const bool usesRule = mode == 5 || src == 1 || src == 2 || acc > 0 || gateAmt > 0 || pitch != 0
+                              || rawParam(proc, "arp_r_pan") > 0 || rawParam(proc, "arp_r_echo") > 0 || rawParam(proc, "arp_r_cutoff") != 0;
+        if (usesRule) {
+            g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
+            g.drawText("Rule " + juce::String((int)rawParam(proc, "arp_rule")), r.reduced(5, 3), juce::Justification::topRight);
         }
     }
 };
@@ -613,12 +629,116 @@ public:
         }
         if (seq == 1 || seq == 2) {
             g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
-            g.drawText(seq == 1 ? "Wolfram 1" : "Wolfram 2", r.reduced(5, 3), juce::Justification::topRight);
+            const int rule = (int)rawParam(proc, "rpt_rule");
+            g.drawText((seq == 2 ? "Rule " + juce::String(rule) + " inverse" : "Rule " + juce::String(rule)), r.reduced(5, 3), juce::Justification::topRight);
         } else if (seq == 3) {
             g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
             g.drawText("Random", r.reduced(5, 3), juce::Justification::topRight);
         }
     }
+};
+
+// ---------------------------------------------------------------- rule lanes
+// A short description of well-known elementary rules, so the number means something.
+inline juce::String ruleName(int rule) {
+    switch (rule & 255) {
+        case 0: return "silence"; case 4: return "still"; case 18: return "sparse triangles"; case 22: return "nested";
+        case 26: return "lace"; case 30: return "chaos"; case 45: return "turbulence"; case 54: return "gliders";
+        case 57: return "weave"; case 60: return "left fractal"; case 62: return "stripes"; case 73: return "cells";
+        case 90: return "Sierpinski"; case 102: return "right fractal"; case 105: return "mirror fractal";
+        case 106: return "drift"; case 110: return "universal"; case 122: return "shards"; case 126: return "nested lace";
+        case 129: return "inverse lace"; case 146: return "sparse fractal"; case 150: return "XOR fractal";
+        case 154: return "braid"; case 169: return "rain"; case 184: return "traffic"; case 225: return "dense chaos";
+        default: return {};
+    }
+}
+
+// The rule's eight neighbourhoods (111 ... 000) with the cell each one makes; click to flip.
+class RuleGlyph : public juce::Component, public juce::SettableTooltipClient {
+public:
+    RuleGlyph(KazgrunProcessor& p, const juce::String& id)
+        : prm(param(p, id)), att(prm, [this](float v) { setRule(juce::roundToInt(v)); }, nullptr) {
+        setSize(8 * kCell * 3 + 9 * 5, 28);
+        setTooltip("Click a pattern to flip the cell it makes");
+        att.sendInitialUpdate();
+    }
+    static constexpr int kCell = 6;
+    void paint(juce::Graphics& g) override {
+        const auto r = getLocalBounds().toFloat().reduced(0.5f);
+        g.setColour(col::field); g.fillRoundedRectangle(r, 7.f);
+        g.setColour(col::border); g.drawRoundedRectangle(r, 7.f, 1.f);
+        const float pw = kCell * 3.f, gap = (r.getWidth() - 8 * pw) / 9.f, y0 = r.getCentreY() - kCell - 1.5f;
+        for (int i = 0; i < 8; ++i) {
+            const int pattern = 7 - i;
+            const float x = r.getX() + gap + i * (pw + gap);
+            for (int c = 0; c < 3; ++c) {
+                const bool on = (pattern >> (2 - c)) & 1;
+                const auto b = juce::Rectangle<float>(x + c * kCell, y0, kCell - 1.f, kCell - 1.f);
+                if (on) { g.setColour(col::text.withAlpha(0.8f)); g.fillRect(b); }
+                else { g.setColour(col::muted.withAlpha(0.5f)); g.drawRect(b, 1.f); }
+            }
+            const bool out = (rule >> pattern) & 1;
+            const auto o = juce::Rectangle<float>(x + kCell, y0 + kCell + 3.f, kCell - 1.f, kCell - 1.f);
+            if (out) { g.setColour(col::value); g.fillRect(o); }
+            else { g.setColour(col::value.withAlpha(0.45f)); g.drawRect(o, 1.f); }
+        }
+    }
+    void mouseDown(const juce::MouseEvent& e) override {
+        const float w = (float)getWidth() / 8.f;
+        const int i = juce::jlimit(0, 7, (int)(e.x / w));
+        att.setValueAsCompleteGesture((float)(rule ^ (1 << (7 - i))));
+    }
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& w) override {
+        att.setValueAsCompleteGesture((float)((rule + (w.deltaY > 0 ? 1 : 255)) & 255));
+    }
+private:
+    void setRule(int r) {
+        rule = r & 255;
+        const auto n = ruleName(rule);
+        setName("Rule " + juce::String(rule) + (n.isNotEmpty() ? juce::String::fromUTF8(" \xc2\xb7 ") + n : juce::String()));
+        repaint();
+        if (auto* parent = getParentComponent()) parent->repaint(getBounds().translated(0, -20).withHeight(20).withWidth(getWidth() + 40));
+    }
+    juce::RangedAudioParameter& prm;
+    juce::ParameterAttachment att;
+    int rule = 30;
+};
+
+// The lane's last 16 generations (newest at the bottom) with the cells that drive
+// each target marked: hit, accent, pitch, gate, echo.
+class LaneView : public Graph {
+public:
+    LaneView(KazgrunProcessor& p, int l) : Graph(p), lane(l) {}
+    void paint(juce::Graphics& g) override {
+        drawGraphWell(g, getLocalBounds().toFloat(), 1, 1);
+        const auto r = getLocalBounds().toFloat().reduced(5.f);
+        const float cw = r.getWidth() / 16.f, ch = r.getHeight() / 16.f;
+        static const int cols[5] = { 8, 9, 7, 10, 11 };   // hit, accent, pitch, gate, echo
+        for (int k = 0; k < 5; ++k) {
+            g.setColour((k == 0 ? col::value : col::ether).withAlpha(k == 0 ? 0.16f : 0.08f));
+            g.fillRect(r.getX() + cols[k] * cw, r.getY(), cw, r.getHeight());
+        }
+        for (int row = 0; row < 16; ++row) {
+            const uint32_t bits = proc.engine.laneRows[lane][15 - row].load(std::memory_order_relaxed);
+            for (int c = 0; c < 16; ++c) {
+                if (!((bits >> c) & 1u)) continue;
+                const bool tapCol = c == 8;
+                g.setColour((tapCol ? col::value : col::text).withAlpha(row == 15 ? 1.f : 0.35f + 0.04f * row));
+                g.fillRect(r.getX() + c * cw + 0.5f, r.getY() + row * ch + 0.5f, cw - 1.f, ch - 1.f);
+            }
+        }
+    }
+private:
+    int lane;
+};
+
+// A graph with the rule lane beside it.
+class WithLane : public juce::Component {
+public:
+    WithLane(juce::Component& main, juce::Component& lane) : a(main), b(lane) { addAndMakeVisible(a); addAndMakeVisible(b); }
+    void resized() override { auto r = getLocalBounds(); b.setBounds(r.removeFromRight(r.getHeight() + 10)); r.removeFromRight(10); a.setBounds(r); }
+private:
+    juce::Component &a, &b;
 };
 
 // ---------------------------------------------------------------- Wolfram tablet
