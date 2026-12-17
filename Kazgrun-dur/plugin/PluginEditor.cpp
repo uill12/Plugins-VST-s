@@ -559,8 +559,8 @@ public:
         search.setIndents(34, 8);
         search.onTextChange = [this] { scroll = 0; repaint(); };
         addAndMakeVisible(search);
-        for (auto* n : { "Dark", "Bright", "Moving", "Static", "Rhythmic" }) character.push_back({ n });
-        favOnly.text = "Favourites";
+        for (auto* n : { "Dark", "Bright", "Moving", "Static", "Rhythmic", "Repeats" }) character.push_back({ n });
+        favOnly.text = "";
         // open on all sounds, scrolled to the loaded preset's family
         revealCurrent = true;
     }
@@ -594,6 +594,17 @@ public:
     }
 private:
     struct Chip { juce::Rectangle<float> area; bool* flag; };
+    // note repeats on, or arp hits with more than one repeat
+    static bool usesRepeats(const KazgrunProcessor::Preset& pr) {
+        bool arpOn = false, rpt = false; float ratchet = 1;
+        for (auto& [id, v] : pr.values) {
+            const juce::String k(id);
+            if (k == "rpt_on" && v > 0.5f) rpt = true;
+            if (k == "arp_on" && v > 0.5f) arpOn = true;
+            if (k == "arp_ratchet") ratchet = v;
+        }
+        return rpt || (arpOn && ratchet > 1.5f);
+    }
     struct Tile { juce::Rectangle<float> area, star; int index; };
     struct Item { bool header; int index; juce::String family; juce::Rectangle<float> r; };   // r in content space
 
@@ -605,12 +616,12 @@ private:
         auto f = Fonts::get().label(11.5f);
         float x = 0; const float y = 42, h = 26;
         auto chip = [&](const juce::String& text, bool& flag, std::function<void(juce::Rectangle<float>)> icon = {}) {
-            const float iw = icon ? 18.f : 0.f;
-            const float w = juce::GlyphArrangement::getStringWidth(f, text) + 20.f + iw;
+            const float iw = icon ? (text.isEmpty() ? 8.f : 18.f) : 0.f;
+            const float w = text.isEmpty() ? h + 4.f : juce::GlyphArrangement::getStringWidth(f, text) + 20.f + iw;
             const auto r = juce::Rectangle<float>(x, y, w, h);
             g.setColour(flag ? col::value : col::field); g.fillRoundedRectangle(r, h * 0.5f);
             g.setColour(flag ? col::value : col::border); g.drawRoundedRectangle(r.reduced(0.5f), h * 0.5f, 1.f);
-            if (icon) icon(juce::Rectangle<float>(x + 9, y + 6, 14, 14));
+            if (icon) icon(text.isEmpty() ? r.withSizeKeepingCentre(14, 14) : juce::Rectangle<float>(x + 9, y + 6, 14, 14));
             g.setColour(flag ? juce::Colour(0xff1a1209) : col::text); g.setFont(f);
             g.drawText(text, r.withTrimmedLeft(iw), juce::Justification::centred);
             chips.push_back({ r, &flag }); x += w + 6;
@@ -762,7 +773,11 @@ private:
         if (q.isNotEmpty() && !(juce::String(pr.name) + " " + pr.family + " " + KazgrunProcessor::familyKind(pr.family) + " " + pr.tags).toLowerCase().contains(q)) return false;
         const auto d = sigilForPreset(proc, i);
         for (int k = 0; k < 3; ++k) if (heavy[k] && d.w[k] < 0.45f) return false;
-        for (auto& c : character) if (c.on && !juce::String(pr.tags).containsWholeWord(c.text.toLowerCase())) return false;
+        for (auto& c : character) {
+            if (!c.on) continue;
+            if (c.text == "Repeats") { if (!usesRepeats(pr)) return false; }
+            else if (!juce::String(pr.tags).containsWholeWord(c.text.toLowerCase())) return false;
+        }
         return true;
     }
     KazgrunProcessor& proc;
@@ -925,10 +940,40 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
 
     arp = card("ARP & REPEATS", "arp", col::value);
     {
+        // two sections on one card: the arpeggiator and note repeats (played notes,
+        // sequenced by a Wolfram unit or at random)
+        auto* sel = arp->add<Segment>(juce::StringArray { "Arp", "Repeats" });
         auto* mode = arp->add<Dropdown>(p, "arp_mode"); mode->setSize(112, 28);
-        arp->header = { mode, arp->add<Toggle>(p, "arp_on", "On") };
-        auto* av = arp->add<ArpView>(p); arp->graph = av; arp->graphWidth = 150; live.push_back(av);
-        arp->knobSets[0] = { K(arp, "arp_rate", "Rate"), K(arp, "arp_gate", "Gate"), K(arp, "arp_swing", "Swing"), K(arp, "arp_ratchet_decay", "Rpt decay") };
+        auto* seq = arp->add<Dropdown>(p, "rpt_seq"); seq->setSize(112, 28);
+        auto* arpOn = arp->add<Toggle>(p, "arp_on", "On");
+        auto* rptOn = arp->add<Toggle>(p, "rpt_on", "On");
+        auto* av = arp->add<ArpView>(p); live.push_back(av);
+        auto* rv = arp->add<RepeatView>(p); live.push_back(rv);
+        arp->graph = av; arp->graphWidth = 150;
+        arp->knobSets.clear();
+        arp->knobSets.push_back({ K(arp, "arp_rate", "Rate"), K(arp, "arp_gate", "Gate"), K(arp, "arp_swing", "Swing"), K(arp, "arp_ratchet", "Repeats") });
+        arp->knobSets.push_back({ K(arp, "rpt_count", "Count"), K(arp, "rpt_rate", "Rate"), K(arp, "rpt_decay", "Fade"), K(arp, "rpt_pitch", "Pitch") });
+        arp->header = { sel, mode, seq, arpOn, rptOn };
+        auto show = [this, av, rv, mode, seq, arpOn, rptOn](int i) {
+            arp->graph = i == 0 ? (juce::Component*)av : (juce::Component*)rv;
+            av->setVisible(i == 0); rv->setVisible(i == 1);
+            mode->setVisible(i == 0); arpOn->setVisible(i == 0);
+            seq->setVisible(i == 1); rptOn->setVisible(i == 1);
+            arp->showSet(i); arp->resized();
+        };
+        sel->onChange = show;
+        // the card opens on whichever section is in use: Repeats when only note
+        // repeats are on (a preset or the pop-up toggle), Arp when the arp is on
+        auto follow = [this, sel] {
+            const bool a = param(proc, "arp_on").getValue() > 0.5f;
+            const bool r = param(proc, "rpt_on").getValue() > 0.5f;
+            const int want = (r && !a) ? 1 : (a && !r) ? 0 : sel->getSelected();
+            if (want != sel->getSelected()) sel->setSelected(want);
+        };
+        for (auto* id : { "arp_on", "rpt_on" })
+            followAtts.push_back(std::make_unique<juce::ParameterAttachment>(param(proc, id), [follow](float) { follow(); }, nullptr));
+        show(0);
+        follow();
         arp->onExpand = [this] { togglePopup("arp"); };
     }
 
@@ -1038,10 +1083,13 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
     } else if (key == "arp") {
         pp = std::make_unique<Popup>(p, key, "ARP & REPEATS", "arp");
         auto* av = pp->own<ArpView>(p); live.push_back(av);
-        pp->graph = av; pp->graphH = 120;
-        pp->header = { T("arp_on", "On"), T("arp_latch", "Latch") };
-        pp->rows.push_back({ "PATTERN", "arp", { D("arp_mode"), D("arp_rate"), N("arp_octaves"), K("arp_gate", "Gate"), K("arp_swing", "Swing") } });
-        pp->rows.push_back({ "REPEATS", "", { N("arp_ratchet"), K("arp_ratchet_decay", "Decay"), K("arp_ratchet_pitch", "Pitch step"), S("arp_ratchet_src") } });
+        pp->graph = av; pp->graphH = 100;
+        pp->header = { T("arp_on", "Arp"), T("arp_latch", "Latch"), T("rpt_on", "Repeats") };
+        pp->rows.push_back({ "ARP", "arp", { D("arp_mode"), D("arp_rate"), N("arp_octaves"), K("arp_gate", "Gate"), K("arp_swing", "Swing") } });
+        pp->rows.push_back({ "ARP HITS", "", { N("arp_ratchet"), K("arp_ratchet_decay", "Fade"), K("arp_ratchet_pitch", "Pitch step"), S("arp_ratchet_src") } });
+        auto* rv = pp->own<RepeatView>(p); live.push_back(rv);
+        pp->rows.push_back({ "REPEATS", "wolfram", { N("rpt_count"), D("rpt_rate"), S("rpt_seq"), K("rpt_decay", "Fade"), K("rpt_pitch", "Pitch step"),
+                                                     K("rpt_gate", "Gate"), K("rpt_swing", "Swing") }, rv });
     } else if (key.startsWith("fx")) {
         const int i = key.getLastCharacters(1).getIntValue();
         static const char* names[6] = { "FORGE", "CHOIR", "ECHO", "HALL", "TILT", "SEAL" };

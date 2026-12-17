@@ -40,10 +40,20 @@ Render the demo patches: `build/kz_render <output folder>`.
 
 Each voice ends in a Body stage after the voice filter: eight tuned resonators shaped as
 Wood, String, Tube, Glass, Metal or Box, driven by the voice and struck by a short pick at
-note start (controls in the Filter & Body pop-up). The 36 factory presets sit in 18 families,
-each with an evocative name, a plain sound type ("Undertow · bass"), its own colour, sigil
-and motif in the browser. Preset loudness is matched by a per-preset trim (measured with
-`kz_presets`, 90th percentile of 400 ms windows, target -14 dB).
+note start (controls in the Filter & Body pop-up). The 120 factory presets (in
+`plugin/Presets.cpp`) sit in 12 families of 10, each with an evocative name, a plain sound
+type ("Undertow · bass"), its own colour, sigil and motif in the browser. Effects are used
+only where they help a sound. Preset loudness is matched by a per-preset trim (measured with
+`kz_presets`, 90th percentile of 400 ms windows, target -14 dB). The master gain sits before
+the effects, so a trim also changes how hard Forge and Seal are driven.
+
+## Arp and note repeats
+
+The Arp & Repeats card has two sections. Arp is the arpeggiator (with Rule mode and
+Wolfram hit triggers). Repeats replays each played note when the arp is off: Count hits at
+a Rate, each quieter by Fade and shifted by Pitch step semitones. The Sequence chooses which
+hits sound: All, the current row of Wolfram unit 1 or 2 (cell tap + k), or Random. The played
+note and every hit are gated by Gate, and the last step rings while the key is held.
 
 ## Fonts
 

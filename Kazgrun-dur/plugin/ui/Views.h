@@ -583,6 +583,44 @@ public:
     }
 };
 
+// ---------------------------------------------------------------- note repeats
+// One bar per hit: height is the fading velocity, a lifted dot marks the pitch
+// step, and hits the sequence (Wolfram or random) leaves out are drawn hollow.
+class RepeatView : public Graph {
+public:
+    using Graph::Graph;
+    void paint(juce::Graphics& g) override {
+        well(g);
+        const auto r = inner();
+        const int count = juce::jlimit(1, 16, (int)rawParam(proc, "rpt_count"));
+        const float fade = rawParam(proc, "rpt_decay"), gate = rawParam(proc, "rpt_gate");
+        const int pitch = (int)rawParam(proc, "rpt_pitch"), seq = (int)rawParam(proc, "rpt_seq");
+        const bool on = rawParam(proc, "rpt_on") > 0.5f;
+        const uint32_t mask = seq == 0 ? 0xffffffffu : proc.engine.repeatPattern.load(std::memory_order_relaxed);
+        const float bw = r.getWidth() / (float)juce::jmax(4, count);
+        for (int k = 0; k < count; ++k) {
+            const float lvl = std::pow(1.f - fade * 0.85f, (float)k);
+            const float h = r.getHeight() * 0.7f * lvl;
+            const auto b = juce::Rectangle<float>(r.getX() + k * bw + 1.5f, r.getBottom() - h, juce::jmax(2.f, bw * gate - 3.f), h);
+            const bool plays = ((mask >> k) & 1u) || k == count - 1;
+            const auto c = (k == 0 ? col::pointer : col::value).withAlpha(on ? 0.9f : 0.35f);
+            if (plays) { g.setColour(c); g.fillRect(b); }
+            else { g.setColour(c.withAlpha(0.5f)); g.drawRect(b, 1.f); }
+            if (pitch != 0) {
+                const float py = r.getCentreY() - juce::jlimit(-1.f, 1.f, k * pitch / 24.f) * r.getHeight() * 0.4f - r.getHeight() * 0.2f;
+                g.setColour(col::value.withAlpha(plays ? 0.9f : 0.3f)); g.fillEllipse(b.getCentreX() - 2.f, py - 2.f, 4.f, 4.f);
+            }
+        }
+        if (seq == 1 || seq == 2) {
+            g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
+            g.drawText(seq == 1 ? "Wolfram 1" : "Wolfram 2", r.reduced(5, 3), juce::Justification::topRight);
+        } else if (seq == 3) {
+            g.setColour(col::muted); g.setFont(Fonts::get().value(10.f));
+            g.drawText("Random", r.reduced(5, 3), juce::Justification::topRight);
+        }
+    }
+};
+
 // ---------------------------------------------------------------- Wolfram tablet
 class WolframTablet : public Graph {
 public:

@@ -14,19 +14,13 @@ inline const FamilyStyle& familyStyle(const juce::String& family) {
         { "Spire",     0xfff2e6cc, "fam_spire" },      // ivory
         { "Filament",  0xffe9a556, "fam_filament" },   // amber
         { "Hollow",    0xffb08254, "fam_hollow" },     // walnut
-        { "Sprite",    0xff62d28e, "fam_sprite" },     // jade
-        { "Atelier",   0xffd08d6e, "fam_atelier" },    // rosewood
         { "Corona",    0xffc4ccd8, "fam_corona" },     // silver
-        { "Signal",    0xffe8d488, "fam_signal" },     // pale brass
         { "Gold",      0xffe0b354, "gold" },           // core colours for the core families
         { "Lapis",     0xff6f9bff, "lapis" },
         { "Carnelian", 0xffe0694a, "carnelian" },
         { "Bloom",     0xffe891b2, "fam_bloom" },      // rose
-        { "Mycel",     0xff97b45e, "fam_mycel" },      // moss
         { "Ether",     0xffc6b8ff, "fam_ether" },      // lavender
-        { "Tide",      0xff5a92b4, "fam_tide" },       // deep sea
         { "Relic",     0xffa3927a, "fam_relic" },      // weathered stone
-        { "Lattice",   0xffd2df5c, "fam_lattice" },    // chartreuse
         { "Pulse",     0xffe64c72, "fam_pulse" },      // crimson
     };
     for (auto& s : styles) if (family == s.name) return s;

@@ -113,6 +113,7 @@ private:
     WolframTablet* tablets[2] {};
     std::vector<GrainView*> grainViews;
     std::vector<WolframTablet*> popupTablets;
+    std::vector<std::unique_ptr<juce::ParameterAttachment>> followAtts; // card follows what is switched on
 };
 
 } // namespace kzui

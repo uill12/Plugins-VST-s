@@ -93,6 +93,7 @@ public:
     std::atomic<float> grainX[kGrainView], grainY[kGrainView], grainPan[kGrainView];
     std::atomic<float> outputPeak { 0.f };
     std::atomic<int> arpStepView { -1 };
+    std::atomic<uint32_t> repeatPattern { 0xffffffffu };   // which repeat hits the sequence lets through (newest note)
     // summed matrix offset per destination of the newest voice (amount x source, about -1..1)
     std::atomic<float> modView[NUM_DESTS];
     int activeVoices() const;
@@ -146,6 +147,14 @@ private:
     int arpHitsLeft = 0, arpHitNum = 0, arpBaseNote = -1;
     double arpNextHit = 0, arpHitInterval = 0, arpOffAt = -1;
     int arpSounding = -1; float arpVel = 0.8f;
+    // note repeats: each played note schedules its repeat hits on a free-running beat clock
+    struct Repeat { int note = -1, src = -1; float vel = 0; double at = 0, off = 0; bool sounding = false, hold = false; };
+    static constexpr int kMaxRepeats = 96;
+    Repeat repeats[kMaxRepeats];
+    double rptClock = 0;
+    bool keyDown[128] = {};
+    void scheduleRepeats(int note, float vel);
+    void repeatTick(double dBeats);
 
     // Carnelian sources
     std::vector<float> tables;  // kNumTables * tableLen

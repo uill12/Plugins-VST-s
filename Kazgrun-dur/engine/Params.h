@@ -197,7 +197,16 @@ X(BODY_TUNE,     "body_tune",     "Body tune", F, -24.f, 24.f, 0.f, 0.f, "st") \
 X(BODY_DECAY,    "body_decay",    "Body decay", F, 0.02f, 10.f, 0.8f, 0.6f, "s") \
 X(BODY_TONE,     "body_tone",     "Body tone", F, 0.f, 1.f, 0.5f, 0.f, "%") \
 X(BODY_PICK,     "body_pick",     "Body pick", F, 0.f, 1.f, 0.4f, 0.f, "%") \
-X(BODY_KEYTRACK, "body_keytrack", "Body keytrack", F, 0.f, 1.f, 1.f, 0.f, "%")
+X(BODY_KEYTRACK, "body_keytrack", "Body keytrack", F, 0.f, 1.f, 1.f, 0.f, "%") \
+/* ---- Note repeats (played notes, without the arp), added v0.4 ---- */ \
+X(RPT_ON,    "rpt_on",    "Note repeats", B, 0.f, 1.f, 0.f, 0.f, "") \
+X(RPT_COUNT, "rpt_count", "Repeat count", I, 1.f, 16.f, 4.f, 0.f, "") \
+X(RPT_RATE,  "rpt_rate",  "Repeat rate", C, 0.f, 5.f, 3.f, 0.f, "1/4|1/8|1/8T|1/16|1/16T|1/32") \
+X(RPT_DECAY, "rpt_decay", "Repeat fade", F, 0.f, 1.f, 0.35f, 0.f, "%") \
+X(RPT_PITCH, "rpt_pitch", "Repeat pitch step", I, -12.f, 12.f, 0.f, 0.f, "st") \
+X(RPT_GATE,  "rpt_gate",  "Repeat gate", F, 0.05f, 1.f, 0.5f, 0.f, "%") \
+X(RPT_SEQ,   "rpt_seq",   "Repeat sequence", C, 0.f, 3.f, 0.f, 0.f, "All|Wolfram 1|Wolfram 2|Random") \
+X(RPT_SWING, "rpt_swing", "Repeat swing", F, 0.f, 1.f, 0.f, 0.f, "%")
 
 #define KZ_LFO(X, n) \
 X(LFO##n##_SHAPE,  "lfo" #n "_shape",  "LFO " #n " shape", C, 0.f, 5.f, 0.f, 0.f, "Sine|Triangle|Saw|Square|Sample and hold|Smooth random") \

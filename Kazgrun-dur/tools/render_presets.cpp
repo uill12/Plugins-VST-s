@@ -12,7 +12,7 @@ bool probe = false;   // same two notes for every preset, for timbre comparison
 
 std::vector<Note> phraseFor(const juce::String& fam, bool arp) {
     std::vector<Note> v;
-    if (!probe && !arp && fam == "Sprite") {
+    if (!probe && !arp && fam == "Filament-bounce") {
         const int n[] = { 60, 67, 64, 72, 62, 69, 65, 74, 67, 72 };
         for (int i = 0; i < 10; ++i) v.push_back({ n[i], i * 0.3, i * 0.3 + 0.12 });
         return v;
@@ -20,7 +20,7 @@ std::vector<Note> phraseFor(const juce::String& fam, bool arp) {
     if (probe) { v.push_back({ 48, 0.0, 1.6 }); v.push_back({ 67, 2.0, 3.6 }); return v; }
     if (fam == "Undertow") { const int n[] = { 36, 36, 43, 41, 39, 36 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.5, i * 0.5 + 0.42 }); }
     else if (fam == "Spire") { const int n[] = { 72, 74, 76, 79, 76, 74 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.45, i * 0.45 + (i == 5 ? 1.0 : 0.47) }); }
-    else if (fam == "Filament" || fam == "Hollow" || fam == "Signal" || fam == "Corona") {
+    else if (fam == "Filament" || fam == "Hollow" || fam == "Corona") {
         const int n[] = { 60, 64, 67, 72, 67, 64 }; for (int i = 0; i < 6; ++i) v.push_back({ n[i], i * 0.35, i * 0.35 + 0.3 });
         v.push_back({ 48, 2.2, 3.2 }); v.push_back({ 60, 2.2, 3.2 });
     } else for (int n : { 48, 55, 60, 64 }) v.push_back({ n, 0.0, 3.0 });

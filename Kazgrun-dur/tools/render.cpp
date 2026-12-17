@@ -137,5 +137,16 @@ int main(int argc, char** argv) {
             render(("06_body_extreme_" + std::to_string(type)).c_str(), *e, ev, 6.0, sr, out); delete e;
         }
     }
+    { // 7: note repeats: a 16-note chord, 16 hits each at 1/32 climbing an octave per hit,
+      // Random and Wolfram sequences, fast re-presses; must end silent (no stuck notes)
+        for (int seq = 1; seq <= 3; seq += 2) {
+            Engine* e = fresh();
+            e->setParam(P_RPT_ON, 1); e->setParam(P_RPT_COUNT, 16); e->setParam(P_RPT_RATE, 5); e->setParam(P_RPT_PITCH, 12);
+            e->setParam(P_RPT_SEQ, (float)seq); e->setParam(P_RPT_GATE, 1.f); e->setParam(P_RPT_SWING, 0.5f); e->setParam(P_ENV_AMP_R, 0.3f);
+            std::vector<Ev> ev; add(ev, chord({36, 40, 43, 47, 48, 52, 55, 59, 60, 64, 67, 71, 72, 76, 79, 83}, 0.0, 3.0));
+            for (int k = 0; k < 12; ++k) add(ev, chord({ 60 + k }, 3.2 + k * 0.05, 3.22 + k * 0.05));
+            render(("07_repeats_" + std::to_string(seq)).c_str(), *e, ev, 7.0, sr, out); delete e;
+        }
+    }
     return 0;
 }

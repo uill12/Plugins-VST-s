@@ -1,6 +1,6 @@
 ; Inno Setup script: installs the Kazgrun-dur VST3 into the standard
 ; Windows VST3 folder and the standalone app into Program Files.
-#define AppVersion "0.3.1"
+#define AppVersion "0.4.0"
 
 [Setup]
 AppName=Kazgrun-dur

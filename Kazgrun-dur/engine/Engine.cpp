@@ -246,6 +246,7 @@ void Engine::internalNoteOff(int note) {
 }
 
 void Engine::noteOn(int note, float vel) {
+    if (note >= 0 && note < 128) keyDown[note] = true;
     if (cur[P_ARP_ON] > 0.5f) {
         if (physicalDown == 0 && cur[P_ARP_LATCH] > 0.5f) heldCount = 0;  // new chord replaces the latched one
         ++physicalDown;
@@ -256,9 +257,71 @@ void Engine::noteOn(int note, float vel) {
         return;
     }
     internalNoteOn(note, vel);
+    if (cur[P_RPT_ON] > 0.5f) scheduleRepeats(note, vel);
+}
+
+// ------------------------------------------------------------ note repeats
+static const double kRateBeats[6] = {1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125};
+
+void Engine::scheduleRepeats(int note, float vel) {
+    const int count = std::clamp((int)cur[P_RPT_COUNT], 1, 16);
+    const double step = kRateBeats[std::clamp((int)cur[P_RPT_RATE], 0, 5)];
+    const double swing = cur[P_RPT_SWING] * 0.5 * step;
+    const int seq = (int)cur[P_RPT_SEQ];
+    // the sequence: hit k sounds when cell (tap + k) of the unit's current row is alive
+    uint32_t mask = 0xffffffffu;
+    if (seq == 1 || seq == 2) {
+        const WolframUnit& u = ca[seq - 1];
+        mask = 0;
+        for (int k = 0; k < 16; ++k) if ((u.cells >> ((u.tap + k) % u.width)) & 1ull) mask |= 1u << k;
+        mask |= 1u;   // the played note always sounds
+    } else if (seq == 3) {
+        mask = 1u;
+        for (int k = 1; k < 16; ++k) if (rng.uni() < 0.6f) mask |= 1u << k;
+    }
+    repeatPattern.store(mask, std::memory_order_relaxed);
+    if (count < 2) return;   // nothing to repeat: the note plays as usual
+    const int last = count - 1;
+    mask |= 1u << last;      // the sequence always ends on its last step
+    auto freeSlot = [this]() -> Repeat* { for (auto& r : repeats) if (r.note < 0) return &r; return nullptr; };
+    // the played note becomes the first hit: it is gated like the others, so the
+    // repeats are heard even on sounds that sustain; the last step rings while the
+    // key is held
+    if (Repeat* o = freeSlot()) {
+        o->note = note; o->src = note; o->vel = vel; o->at = rptClock; o->sounding = true; o->hold = false;
+        o->off = rptClock + step * cur[P_RPT_GATE];
+    }
+    for (int k = 1; k <= last; ++k) {
+        if (!((mask >> k) & 1u)) continue;
+        Repeat* slot = freeSlot();
+        if (slot == nullptr) return;
+        slot->note = std::clamp(note + k * (int)cur[P_RPT_PITCH], 0, 127);
+        slot->src = note;
+        slot->vel = vel * std::pow(1.f - cur[P_RPT_DECAY] * 0.85f, (float)k);
+        slot->at = rptClock + k * step + ((k & 1) ? swing : 0.0);
+        slot->off = slot->at + step * cur[P_RPT_GATE];
+        slot->sounding = false;
+        slot->hold = k == last;
+    }
+}
+
+void Engine::repeatTick(double dBeats) {
+    rptClock += dBeats;
+    // offs before ons, so a hit that starts as the previous one ends is not cut
+    for (auto& r : repeats) {
+        if (r.note < 0 || !r.sounding || rptClock < r.off) continue;
+        if (r.hold && keyDown[r.src]) continue;   // the last hit rings until the key is released
+        internalNoteOff(r.note);
+        r.note = -1;
+    }
+    for (auto& r : repeats)
+        if (r.note >= 0 && !r.sounding && rptClock >= r.at) { internalNoteOn(r.note, r.vel); r.sounding = true; }
 }
 
 void Engine::noteOff(int note, float relVel) {
+    if (note >= 0 && note < 128) keyDown[note] = false;
+    for (auto& r : repeats)   // a held last hit ends with its key
+        if (r.note >= 0 && r.sounding && r.hold && r.src == note && rptClock >= r.off) { internalNoteOff(r.note); r.note = -1; }
     for (auto& v : voices) if (v.note == note) v.relVel = relVel;
     if (cur[P_ARP_ON] > 0.5f || heldCount > 0) {
         physicalDown = std::max(0, physicalDown - 1);
@@ -267,10 +330,14 @@ void Engine::noteOff(int note, float relVel) {
         }
         if (cur[P_ARP_ON] > 0.5f) return;
     }
+    // while this key's repeats are still playing they gate themselves
+    for (auto& r : repeats) if (r.note >= 0 && r.src == note) return;
     internalNoteOff(note);
 }
 
 void Engine::allNotesOff() {
+    for (auto& r : repeats) r.note = -1;
+    for (auto& k : keyDown) k = false;
     heldCount = 0; physicalDown = 0; stackSize = 0; arpReleaseCurrent();
     for (auto& v : voices) if (v.active()) { v.gateOn = false; v.amp.gate(false); v.env1.gate(false); v.env2.gate(false); }
 }
@@ -590,6 +657,7 @@ void Engine::controlTick(int n) {
     stepClocks(b0, b1, dt);
     updateGlobalSources(dt);
     arpTick(b0, b1);
+    repeatTick((double)n / sr * bpm / 60.0);
     for (auto& v : voices) if (v.active()) computeVoice(v, dt);
 }
 
