@@ -33,6 +33,7 @@ struct Voice {
     Lfo lfo[3];
     Svf vf[2][2];  // [stage][channel]
     ModalBody body;
+    HarmonicSieve sieve;
 
     float gPrev = 0, lPrev = 0, cPrev = 0;
     float follow[3] = {}, accAbs[3] = {};
@@ -206,6 +207,7 @@ private:
     void noteOnShaped(int note, float vel, float cut, float pan, float echo);
     float hitCut = 1, hitPan = 0;          // consumed by startVoice
     float throwEnv = 0, throwCoef = 0.999f; // echo throw envelope
+    float cellGateL = 1, cellGateR = 1;      // Wolfram cell gate state
     void repeatTick(double dBeats);
 
     // Carnelian sources

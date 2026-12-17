@@ -49,6 +49,50 @@ inline float polyBlep(float t, float dt) {
     return 0.f;
 }
 
+// Harmonic sieve: 16 band-pass filters on the harmonics of the note. Each band's
+// gain follows one cell of a Wolfram row, so the automaton decides which partials sound.
+struct HarmonicSieve {
+    static constexpr int N = 16;
+    float a1[N] = {}, a2[N] = {}, a3[N] = {}, k = 0.1f;
+    float gain[N] = {}, target[N] = {};
+    float ic1[N][2] = {}, ic2[N][2] = {};
+    int active = 0;
+    void reset() { for (int n = 0; n < N; ++n) { ic1[n][0] = ic1[n][1] = ic2[n][0] = ic2[n][1] = 0; gain[n] = target[n]; } }
+    void set(float f0, float res01, float sr) {
+        const float q = 3.f + 40.f * res01 * res01;
+        k = 1.f / q;
+        active = 0;
+        for (int n = 0; n < N; ++n) {
+            const float fc = f0 * (float)(n + 1);
+            if (fc > sr * 0.45f) break;
+            const float g = std::tan(3.14159265f * std::max(fc, 10.f) / sr);
+            a1[n] = 1.f / (1.f + g * (g + k)); a2[n] = g * a1[n]; a3[n] = g * a2[n];
+            active = n + 1;
+        }
+    }
+    void glide(float coef) { for (int n = 0; n < N; ++n) gain[n] += coef * (target[n] - gain[n]); }
+    void process(float& l, float& r, float mix) {
+        float sl = 0, sr_ = 0;
+        for (int n = 0; n < active; ++n) {
+            float* c1 = ic1[n]; float* c2 = ic2[n];
+            const float x[2] = { l, r };
+            float y[2];
+            for (int ch = 0; ch < 2; ++ch) {
+                const float v3 = x[ch] - c2[ch];
+                const float v1 = a1[n] * c1[ch] + a2[n] * v3;
+                const float v2 = c2[ch] + a2[n] * c1[ch] + a3[n] * v3;
+                c1[ch] = 2.f * v1 - c1[ch]; c2[ch] = 2.f * v2 - c2[ch];
+                y[ch] = v1;
+            }
+            if (gain[n] < 1e-4f) continue;
+            sl += gain[n] * y[0]; sr_ += gain[n] * y[1];
+        }
+        // k * v1 is unity gain at each band centre; a little make-up for the narrow bands
+        const float mk = k * 1.4f;
+        l += mix * (sl * mk - l); r += mix * (sr_ * mk - r);
+    }
+};
+
 // Topology-preserving-transform state variable filter (Zavalishin).
 struct Svf {
     float ic1 = 0, ic2 = 0;

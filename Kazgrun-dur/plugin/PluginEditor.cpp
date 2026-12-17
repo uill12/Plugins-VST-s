@@ -861,18 +861,22 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
 
     wolfram = card("WOLFRAM LOGIC", "wolfram", col::value);
     {
-        Knob* rule[2];
+        // each unit: its tablet, its rule, and what it does to the sound directly
+        // (unit 1 sieves the harmonics, unit 2 gates the output; swappable in the pop-up)
+        Knob* rule[2]; Knob* act[2];
         for (int u = 0; u < 2; ++u) {
             tablets[u] = wolfram->add<WolframTablet>(p, u);
             rule[u] = wolfram->add<Knob>(p, "ca" + juce::String(u + 1) + "_rule", "Rule", kMainR);
+            act[u] = wolfram->add<Knob>(p, u == 0 ? "ca_sieve" : "ca_gate", u == 0 ? "Sieve" : "Gate", kMainR);
             live.push_back(tablets[u]);
         }
-        wolfram->layout = [this, rule](juce::Rectangle<int> b) {
+        wolfram->layout = [this, rule, act](juce::Rectangle<int> b) {
             const int half = (b.getWidth() - 32) / 2;
             for (int u = 0; u < 2; ++u) {
-                const int x = 16 + u * (half + 0);
-                tablets[u]->setBounds(x, 54, 124, b.getHeight() - 70);
-                rule[u]->setBounds(x + 176, 70, 74, Knob::cellHeight(kMainR));
+                const int x = 16 + u * half;
+                tablets[u]->setBounds(x, 54, 100, b.getHeight() - 70);
+                rule[u]->setBounds(x + 106, 74, 72, Knob::cellHeight(kMainR));
+                act[u]->setBounds(x + 178, 74, 72, Knob::cellHeight(kMainR));
             }
         };
         wolfram->painter = [this](juce::Graphics& g) {
@@ -881,10 +885,10 @@ Content::Content(KazgrunProcessor& p) : proc(p) {
                 const int x = 16 + u * half;
                 const juce::String b = "ca" + juce::String(u + 1);
                 g.setColour(col::value); g.setFont(Fonts::get().title(12.f));
-                g.drawText("UNIT " + juce::String(u + 1), x + 136, 52, 120, 18, juce::Justification::centredLeft);
+                g.drawText("UNIT " + juce::String(u + 1), x + 112, 52, 120, 18, juce::Justification::centredLeft);
                 g.setColour(col::muted); g.setFont(Fonts::get().value(11.f));
                 g.drawText(param(proc, b + "_clock").getCurrentValueAsText() + dot + param(proc, b + "_seed").getCurrentValueAsText(),
-                           x + 136, wolfram->getHeight() - 26, 130, 16, juce::Justification::centredLeft);
+                           x + 112, wolfram->getHeight() - 26, 140, 16, juce::Justification::centredLeft);
             }
         };
         wolfram->onExpand = [this] { togglePopup("wolfram"); };
@@ -1080,6 +1084,9 @@ std::unique_ptr<Popup> Content::build(const juce::String& key) {
             pp->rows.push_back({ "UNIT " + juce::String(u), "wolf" + juce::String(u), { K(b + "_rule", "Rule"), K(b + "_width", "Width"), D(b + "_clock"),
                                                               K(b + "_rate", "Free rate"), S(b + "_seed"), K(b + "_mutate", "Mutate"), K(b + "_tap", "Tap cell"), K(b + "_window", "Window") } });
         }
+        pp->rows.push_back({ "SIEVE", "", { K("ca_sieve", "Amount"), S("ca_sieve_unit"), K("ca_sieve_res", "Focus"), K("ca_sieve_glide", "Glide"),
+                                            N("ca_sieve_oct"), T("ca_sieve_root", "Keep root") } });
+        pp->rows.push_back({ "GATE", "", { K("ca_gate", "Depth"), S("ca_gate_unit"), K("ca_gate_shape", "Softness"), K("ca_gate_stereo", "Stereo") } });
     } else if (key == "arp") {
         pp = std::make_unique<Popup>(p, key, "ARPEGGIATOR", "arp");
         auto* av = pp->own<ArpView>(p); live.push_back(av);

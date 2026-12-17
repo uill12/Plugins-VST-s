@@ -73,6 +73,23 @@ The Drives knobs set how much of each is applied, so rule 90 (Sierpinski), 30 (c
 110 (universal) or 184 (traffic) each give a recognisable pattern of accents, pitches,
 lengths and positions.
 
+## Wolfram Logic: sieve and gate
+
+The two Wolfram units (each an elementary automaton with Rule, Width, Clock, Seed, Mutate,
+Tap cell and Window) can still be mod-matrix sources, and they also play the sound directly:
+
+- **Harmonic sieve** (card: Sieve knob under unit 1). Each voice runs 16 band-passes on
+  harmonics 1-16 of its note. The chosen unit's cells, read from the tap cell onward, open
+  (live) or close (dead) each harmonic, so every clock step re-voices the timbre: rule 90
+  thins it into Sierpinski chords, rule 30 flickers, rule 150 moves in symmetric steps.
+  Focus narrows the bands (more vocal and glassy), Glide sets how fast harmonics fade in
+  and out, Octave moves the series when the oscillators sit an octave down, and Keep root
+  holds the fundamental open.
+- **Cell gate** (card: Gate knob under unit 2). The chosen unit's tap cell chops the
+  output: a live cell lets sound through, a dead cell cuts it by Depth. Softness rounds the
+  edges, and Stereo reads the right channel from the next cell, so left and right chop in
+  different patterns.
+
 ## Fonts
 
 The editor embeds Cinzel, Inter and JetBrains Mono (all SIL Open Font License),

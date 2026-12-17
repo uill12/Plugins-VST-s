@@ -187,7 +187,7 @@ void Engine::startVoice(Voice& v, int note, float vel, bool retrigger) {
         if (fresh) {
             v.gold.reset(0); v.lapis.reset(rng); v.carn.reset(rng);
             for (auto& st : v.vf) for (auto& f : st) f.reset();
-            v.body.reset(); v.body.rng.seed(rng.next());
+            v.body.reset(); v.body.rng.seed(rng.next()); v.sieve.reset();
             v.gPrev = v.lPrev = v.cPrev = 0; v.ampPrev = 0;
             for (int k = 0; k < 3; ++k) v.follow[k] = 0;
         }
@@ -578,6 +578,16 @@ void Engine::computeVoice(Voice& v, float dt) {
     const float f0 = noteToHz(notePitch);
     const float invSr = 1.f / (float)sr;
 
+    // ---- harmonic sieve: the chosen unit's row opens and closes harmonics 1-16
+    if (cur[P_CA_SIEVE] > 0.0005f) {
+        const WolframUnit& u = ca[(int)cur[P_CA_SIEVE_UNIT] & 1];
+        for (int n = 0; n < HarmonicSieve::N; ++n)
+            v.sieve.target[n] = (float)((u.cells >> ((u.tap + n) % u.width)) & 1ull);
+        if (cur[P_CA_SIEVE_ROOT] > 0.5f) v.sieve.target[0] = 1.f;
+        v.sieve.set(f0 * std::exp2(cur[P_CA_SIEVE_OCT]), cur[P_CA_SIEVE_RES], (float)sr);   // octave: match an oscillator set below the note
+        v.sieve.glide(1.f - std::exp(-dt / std::max(0.001f, cur[P_CA_SIEVE_GLIDE])));
+    }
+
     // ---- Gold
     {
         GoldCore& g = v.gold;
@@ -714,6 +724,7 @@ void Engine::renderVoice(Voice& v, float* L, float* R, int n) {
     else { table.data = tables.data() + (size_t)v.tableIdx * tableLen; table.length = tableLen; }
 
     const float* a = v.edgeAmt; const int* m = v.edgeMode;
+    const float sieveMix = cur[P_CA_SIEVE];
     const float ampStep = (v.ampNow - v.ampPrev) / (float)n;
     float ampv = v.ampPrev;
     for (int i = 0; i < n; ++i) {
@@ -763,6 +774,7 @@ void Engine::renderVoice(Voice& v, float* L, float* R, int n) {
             if (v.vfLadder) { xl = fastTanh(xl * 1.2f); xr = fastTanh(xr * 1.2f); }
             xl = v.vf[1][0].process(xl, v.vfMode); xr = v.vf[1][1].process(xr, v.vfMode);
         }
+        if (sieveMix > 0.0005f) v.sieve.process(xl, xr, sieveMix);
         v.body.process(xl, xr);
         xl += bl; xr += br;
 
@@ -847,6 +859,22 @@ void Engine::process(float* outL, float* outR, int numSamples) {
         }
         const float master = dbToGain(cur[P_MASTER_GAIN]) * 0.35f;
         for (int i = 0; i < n; ++i) { L[i] *= master; R[i] *= master; }
+        // cell gate: the chosen unit's tap cell opens and closes the output; with Stereo
+        // the right side follows the next cell, so the rhythm moves across the field
+        const float gd = cur[P_CA_GATE];
+        if (gd > 0.0005f) {
+            const WolframUnit& u = ca[(int)cur[P_CA_GATE_UNIT] & 1];
+            const float cl = (float)((u.cells >> (u.tap % u.width)) & 1ull);
+            const float cn = (float)((u.cells >> ((u.tap + 1) % u.width)) & 1ull);
+            const float cr = cl + cur[P_CA_GATE_STEREO] * (cn - cl);
+            const float tl = 1.f - gd * (1.f - cl), tr = 1.f - gd * (1.f - cr);
+            const float sh = cur[P_CA_GATE_SHAPE];
+            const float c = 1.f - std::exp(-1.f / ((0.0007f + sh * sh * 0.12f) * (float)sr));
+            for (int i = 0; i < n; ++i) {
+                cellGateL += c * (tl - cellGateL); cellGateR += c * (tr - cellGateR);
+                L[i] *= cellGateL; R[i] *= cellGateR;
+            }
+        } else { cellGateL = cellGateR = 1.f; }
         runFx(L, R, n);
         done += n;
     }

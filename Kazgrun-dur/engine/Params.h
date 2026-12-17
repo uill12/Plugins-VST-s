@@ -223,7 +223,18 @@ X(RPT_R_PITCH,   "rpt_r_pitch",   "Repeat rule pitch", I, -12.f, 12.f, 0.f, 0.f,
 X(RPT_R_GATE,    "rpt_r_gate",    "Repeat rule gate", F, 0.f, 1.f, 0.f, 0.f, "%") \
 X(RPT_R_PAN,     "rpt_r_pan",     "Repeat rule pan", F, 0.f, 1.f, 0.f, 0.f, "%") \
 X(RPT_R_ECHO,    "rpt_r_echo",    "Repeat rule echo throw", F, 0.f, 1.f, 0.f, 0.f, "%") \
-X(RPT_R_CUTOFF,  "rpt_r_cutoff",  "Repeat rule cutoff", F, -1.f, 1.f, 0.f, 0.f, "%")
+X(RPT_R_CUTOFF,  "rpt_r_cutoff",  "Repeat rule cutoff", F, -1.f, 1.f, 0.f, 0.f, "%") \
+/* ---- Wolfram logic acting on the sound directly (v0.6) ---- */ \
+X(CA_SIEVE,       "ca_sieve",       "Harmonic sieve", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(CA_SIEVE_UNIT,  "ca_sieve_unit",  "Sieve unit", C, 0.f, 1.f, 0.f, 0.f, "Unit 1|Unit 2") \
+X(CA_SIEVE_RES,   "ca_sieve_res",   "Sieve focus", F, 0.f, 1.f, 0.5f, 0.f, "%") \
+X(CA_SIEVE_GLIDE, "ca_sieve_glide", "Sieve glide", F, 0.001f, 1.f, 0.03f, 0.1f, "s") \
+X(CA_SIEVE_ROOT,  "ca_sieve_root",  "Sieve keeps root", B, 0.f, 1.f, 1.f, 0.f, "") \
+X(CA_GATE,        "ca_gate",        "Cell gate", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(CA_GATE_UNIT,   "ca_gate_unit",   "Gate unit", C, 0.f, 1.f, 1.f, 0.f, "Unit 1|Unit 2") \
+X(CA_GATE_SHAPE,  "ca_gate_shape",  "Gate softness", F, 0.f, 1.f, 0.2f, 0.f, "%") \
+X(CA_GATE_STEREO, "ca_gate_stereo", "Gate stereo", F, 0.f, 1.f, 0.f, 0.f, "%") \
+X(CA_SIEVE_OCT,   "ca_sieve_oct",   "Sieve octave", I, -3.f, 1.f, 0.f, 0.f, "")
 
 #define KZ_LFO(X, n) \
 X(LFO##n##_SHAPE,  "lfo" #n "_shape",  "LFO " #n " shape", C, 0.f, 5.f, 0.f, 0.f, "Sine|Triangle|Saw|Square|Sample and hold|Smooth random") \

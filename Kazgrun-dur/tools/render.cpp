@@ -168,5 +168,19 @@ int main(int argc, char** argv) {
             render(("08_rpt_rule_" + std::to_string(rule)).c_str(), *e, ev2, 6.0, sr, out); delete e;
         }
     }
+    { // 9: Wolfram acting on the sound: a held saw chord through the harmonic sieve (rule 90,
+      // 16 voices with unison for CPU) and the cell gate (rule 30, stereo)
+        Engine* e = fresh();
+        e->setParam(P_MIX_X, 0.f); e->setParam(P_MIX_Y, 0.f); e->setParam(P_LAPIS_UNISON, 3);
+        e->setParam(P_CA_SIEVE, 1.f); e->setParam(P_CA1_RULE, 90); e->setParam(P_CA1_CLOCK, 2); e->setParam(P_CA1_SEED, 0);
+        e->setParam(P_CA_SIEVE_RES, 0.6f);
+        std::vector<Ev> ev; add(ev, chord({36, 40, 43, 47, 48, 52, 55, 59, 60, 64, 67, 71, 72, 76, 79, 83}, 0.0, 5.0));
+        render("09_sieve_16_voices", *e, ev, 6.0, sr, out); delete e;
+        e = fresh();
+        e->setParam(P_MIX_X, 0.f); e->setParam(P_MIX_Y, 0.f);
+        e->setParam(P_CA_GATE, 1.f); e->setParam(P_CA2_RULE, 30); e->setParam(P_CA2_CLOCK, 2); e->setParam(P_CA_GATE_STEREO, 1.f);
+        std::vector<Ev> ev2; add(ev2, chord({48, 55, 60}, 0.0, 4.0));
+        render("09_cell_gate", *e, ev2, 5.0, sr, out); delete e;
+    }
     return 0;
 }
